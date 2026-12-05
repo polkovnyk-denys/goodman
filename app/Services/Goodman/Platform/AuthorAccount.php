@@ -24,12 +24,24 @@ trait AuthorAccount
         'America/New_York',
     ];
 
-    private function sellerKeyboard(): array
+    private function authorLocale(int $user): string
+    {
+        $row = $this->query('SELECT lang FROM goodman_platform_authors WHERE user_id = ?', [$user])->fetch();
+
+        return GoodmanLocale::resolve($row['lang'] ?? null);
+    }
+
+    private function authorUi(int $user, string $key, array $replace = []): string
+    {
+        return GoodmanLocale::adminText($this->authorLocale($user), $key, $replace);
+    }
+
+    private function sellerKeyboard(int $user): array
     {
         return [
             'keyboard' => [
-                [['text' => '🗂️ Мои проекты'], ['text' => '📚 Обучение']],
-                [['text' => '👤 Мой аккаунт'], ['text' => '🤝 Поддержка']],
+                [['text' => $this->authorUi($user, 'kb_projects')], ['text' => $this->authorUi($user, 'kb_training')]],
+                [['text' => $this->authorUi($user, 'kb_account')], ['text' => $this->authorUi($user, 'kb_support')]],
             ],
             'resize_keyboard' => true,
             'is_persistent' => true,
@@ -41,21 +53,28 @@ trait AuthorAccount
         ($this->controller)('sendMessage', [
             'chat_id' => $user,
             'text' => $text,
-            'reply_markup' => $this->sellerKeyboard(),
+            'reply_markup' => $this->sellerKeyboard($user),
         ]);
     }
 
     private function sellerMenuAction(string $text): ?string
     {
         $normalized = str_replace("\u{FE0F}", '', trim($text));
+        $map = [
+            'kb_projects' => 'projects',
+            'kb_training' => 'training',
+            'kb_account' => 'account',
+            'kb_support' => 'support',
+        ];
+        foreach (array_keys(GoodmanLocale::NAMES) as $locale) {
+            foreach ($map as $key => $action) {
+                if ($normalized === str_replace("\u{FE0F}", '', GoodmanLocale::adminText($locale, $key))) {
+                    return $action;
+                }
+            }
+        }
 
-        return match ($normalized) {
-            '🗂 Мои проекты' => 'projects',
-            '📚 Обучение' => 'training',
-            '👤 Мой аккаунт' => 'account',
-            '🤝 Поддержка' => 'support',
-            default => null,
-        };
+        return null;
     }
 
     private function ensureAuthorProfile(int $user): array
@@ -86,7 +105,7 @@ trait AuthorAccount
         $lang = GoodmanLocale::resolve($profile['lang'] ?? GoodmanLocale::DEFAULT);
         $langName = GoodmanLocale::NAMES[$lang];
         $tz = ($profile['timezone'] ?? '') !== '' ? $profile['timezone'] : $this->timezone->getName();
-        $email = ($profile['email'] ?? '') !== '' ? $profile['email'] : 'Отсутствует';
+        $email = ($profile['email'] ?? '') !== '' ? $profile['email'] : $this->authorUi($user, 'acc_email_missing');
 
         $projectIds = $this->platformAdmin($user)
             ? array_map('intval', $this->query('SELECT id FROM goodman_projects WHERE enabled = 1')->fetchAll(PDO::FETCH_COLUMN))
@@ -116,26 +135,26 @@ trait AuthorAccount
             )->fetchColumn();
         }
         $turnoverText = GoodmanCheckout::textAmount($usdTurnoverCents).' $'.($starsTurnover > 0 ? " + {$starsTurnover} ⭐" : '');
-        $apiStatus = ($profile['api_token_preview'] ?? '') !== '' ? $profile['api_token_preview'] : 'не выпущен';
+        $apiStatus = ($profile['api_token_preview'] ?? '') !== '' ? $profile['api_token_preview'] : $this->authorUi($user, 'acc_api_not_issued');
 
-        $text = "👤 Мой аккаунт\n\n"
+        $text = $this->authorUi($user, 'acc_title')."\n\n"
             ."— ID: {$user}\n"
-            ."— Язык (интерфейс): {$langName}\n"
-            ."— Часовой пояс: {$tz}\n"
-            ."— Почта: {$email}\n"
-            ."— API-токен: {$apiStatus}\n"
-            ."— Баланс: 0 $\n\n"
-            ."Проекты:\n"
-            .'— Активных проектов: '.count($projectIds)."\n"
-            ."— Оборот проектов: {$turnoverText}\n\n"
-            ."Партнёрская программа:\n"
-            ."— Партнёров: 0\n"
-            .'— Партнёрский баланс: 0 $';
+            .'— '.$this->authorUi($user, 'acc_lang').": {$langName}\n"
+            .'— '.$this->authorUi($user, 'acc_tz').": {$tz}\n"
+            .'— '.$this->authorUi($user, 'acc_email').": {$email}\n"
+            .'— '.$this->authorUi($user, 'acc_api_token').": {$apiStatus}\n"
+            .'— '.$this->authorUi($user, 'acc_balance').": 0 $\n\n"
+            .$this->authorUi($user, 'acc_projects_hdr')."\n"
+            .'— '.$this->authorUi($user, 'acc_active_projects').': '.count($projectIds)."\n"
+            .'— '.$this->authorUi($user, 'acc_turnover').": {$turnoverText}\n\n"
+            .$this->authorUi($user, 'acc_partner_hdr')."\n"
+            .'— '.$this->authorUi($user, 'acc_partners').": 0\n"
+            .'— '.$this->authorUi($user, 'acc_partner_balance').': 0 $';
 
         $this->send($user, $text, [
-            [['text' => '🌐 Язык', 'callback_data' => 'acc_lang'], ['text' => '🌐 Часовой пояс', 'callback_data' => 'acc_tz']],
-            [['text' => '✉️ Основная почта', 'callback_data' => 'acc_email'], ['text' => '⚙️ API', 'callback_data' => 'acc_api']],
-            [['text' => '🗂️ Мои проекты', 'callback_data' => 'projects']],
+            [['text' => $this->authorUi($user, 'acc_btn_lang'), 'callback_data' => 'acc_lang'], ['text' => $this->authorUi($user, 'acc_btn_tz'), 'callback_data' => 'acc_tz']],
+            [['text' => $this->authorUi($user, 'acc_btn_email'), 'callback_data' => 'acc_email'], ['text' => $this->authorUi($user, 'acc_btn_api'), 'callback_data' => 'acc_api']],
+            [['text' => $this->authorUi($user, 'kb_projects'), 'callback_data' => 'projects']],
         ]);
     }
 
@@ -143,14 +162,11 @@ trait AuthorAccount
     {
         $this->select($user, null);
         $this->setAuthorInputState($user, null);
-        $text = "📚 Обучение\n\n"
-            ."Для изучения функционала и возможностей платформы используйте инструкции по подключению ботов, настройке курсов, автоворонки и платёжных систем.\n"
-            ."Видеоинструкции и база знаний будут добавлены в ближайших обновлениях.\n\n"
-            .'Если у вас что-то не получается или есть вопросы — напишите в поддержку, мы обязательно поможем.';
+        $text = $this->authorUi($user, 'training_title')."\n\n".$this->authorUi($user, 'training_body');
 
         $this->send($user, $text, [
-            [['text' => '🤝 Написать в поддержку', 'callback_data' => 'acc_support']],
-            [['text' => '🗂️ Мои проекты', 'callback_data' => 'projects']],
+            [['text' => $this->authorUi($user, 'btn_write_support'), 'callback_data' => 'acc_support']],
+            [['text' => $this->authorUi($user, 'kb_projects'), 'callback_data' => 'projects']],
         ]);
     }
 
@@ -165,7 +181,7 @@ trait AuthorAccount
             array_keys(GoodmanLocale::NAMES),
             array_values(GoodmanLocale::NAMES),
         );
-        $this->send($user, 'Выберите язык / Choose a language', array_chunk($buttons, 2));
+        $this->send($user, $this->authorUi($user, 'choose_language'), array_chunk($buttons, 2));
     }
 
     private function accountLanguageMenu(int $user): void
@@ -182,8 +198,8 @@ trait AuthorAccount
             array_values(GoodmanLocale::NAMES),
         );
         $rows = array_chunk($buttons, 2);
-        $rows[] = [['text' => '← Назад', 'callback_data' => 'acc_home']];
-        $this->send($user, '🌐 Язык вашего интерфейса: '.GoodmanLocale::NAMES[$current]." ({$current})\nВыберите удобный язык интерфейса.", $rows);
+        $rows[] = [['text' => $this->authorUi($user, 'btn_back'), 'callback_data' => 'acc_home']];
+        $this->send($user, $this->authorUi($user, 'acc_lang_title', ['name' => GoodmanLocale::NAMES[$current], 'code' => $current]), $rows);
     }
 
     private function setAccountLanguage(int $user, string $locale): void
@@ -193,6 +209,12 @@ trait AuthorAccount
         }
         $this->ensureAuthorProfile($user);
         $this->query('UPDATE goodman_platform_authors SET lang = ? WHERE user_id = ?', [$locale, $user]);
+        $this->query(
+            'INSERT INTO goodman_subscribers (store_id, user_id, lang) VALUES (0, ?, ?)
+             ON CONFLICT(store_id, user_id) DO UPDATE SET lang = excluded.lang',
+            [$user, $locale],
+        );
+        $this->sendSellerKeyboard($user, $this->authorUi($user, 'lang_selected', ['name' => GoodmanLocale::NAMES[$locale]]));
         $this->accountLanguageMenu($user);
     }
 
@@ -211,9 +233,9 @@ trait AuthorAccount
                 $pair,
             );
         }
-        $rows[] = [['text' => '✏️ Ввести вручную (IANA)', 'callback_data' => 'acc_tz_input']];
-        $rows[] = [['text' => '← Назад', 'callback_data' => 'acc_home']];
-        $this->send($user, "🌐 Часовой пояс аккаунта\n\nТекущий часовой пояс: {$current}", $rows);
+        $rows[] = [['text' => $this->authorUi($user, 'btn_tz_manual'), 'callback_data' => 'acc_tz_input']];
+        $rows[] = [['text' => $this->authorUi($user, 'btn_back'), 'callback_data' => 'acc_home']];
+        $this->send($user, $this->authorUi($user, 'acc_tz_title', ['tz' => $current]), $rows);
     }
 
     private function setAccountTimezone(int $user, string $tz): void
@@ -229,8 +251,8 @@ trait AuthorAccount
     private function beginAccountTimezoneInput(int $user): void
     {
         $this->setAuthorInputState($user, 'timezone');
-        $this->send($user, 'Отправьте название часового пояса в формате IANA, например Europe/Kyiv, Europe/Moscow или Asia/Dubai.', [
-            [['text' => '❌ Отмена', 'callback_data' => 'acc_tz']],
+        $this->send($user, $this->authorUi($user, 'acc_tz_prompt'), [
+            [['text' => $this->authorUi($user, 'btn_cancel'), 'callback_data' => 'acc_tz']],
         ]);
     }
 
@@ -238,9 +260,9 @@ trait AuthorAccount
     {
         $profile = $this->ensureAuthorProfile($user);
         $this->setAuthorInputState($user, 'email');
-        $current = ($profile['email'] ?? '') !== '' ? $profile['email'] : 'не указана';
-        $this->send($user, "✉️ Основная почта аккаунта\nТекущая почта: {$current}\n\nОтправьте новый адрес электронной почты или «-» для удаления.", [
-            [['text' => '❌ Отмена', 'callback_data' => 'acc_home']],
+        $current = ($profile['email'] ?? '') !== '' ? $profile['email'] : $this->authorUi($user, 'acc_email_not_set');
+        $this->send($user, $this->authorUi($user, 'acc_email_prompt', ['email' => $current]), [
+            [['text' => $this->authorUi($user, 'btn_cancel'), 'callback_data' => 'acc_home']],
         ]);
     }
 
@@ -254,29 +276,20 @@ trait AuthorAccount
         )->fetchAll();
         $projectsList = $projectIds !== []
             ? implode("\n", array_map(static fn (array $p): string => "— @{$p['username']} (store ID: {$p['id']})", $projectIds))
-            : '— нет подключённых проектов';
+            : $this->authorUi($user, 'acc_api_no_projects');
 
-        $status = ($profile['api_token_preview'] ?? '') !== '' ? $profile['api_token_preview'] : 'не выпущен';
-        $text = "⚙️ API аккаунта\n\n"
-            ."Токен: {$status}\n"
-            ."Заголовок авторизации:\nAuthorization: Bearer <ваш_токен>\n\n"
-            ."Доступные маршруты:\n"
-            ."GET /api/goodman/stores/{store}/customers\n"
-            ."GET /api/goodman/stores/{store}/courses\n"
-            ."GET /api/goodman/stores/{store}/orders\n\n"
-            ."Ваши проекты:\n{$projectsList}";
-        if ($newToken !== null) {
-            $text = "⚙️ Новый API-токен выпущен\n\nСохраните токен сейчас (повторно целиком не показывается):\n{$newToken}\n\n"
-                ."Authorization: Bearer {$newToken}";
-        }
+        $status = ($profile['api_token_preview'] ?? '') !== '' ? $profile['api_token_preview'] : $this->authorUi($user, 'acc_api_not_issued');
+        $text = $newToken !== null
+            ? $this->authorUi($user, 'acc_api_created', ['token' => $newToken])
+            : $this->authorUi($user, 'acc_api_title', ['status' => $status, 'projects' => $projectsList]);
 
         $buttons = [
-            [['text' => ($profile['api_token_preview'] ?? '') !== '' ? '🔄 Перевыпустить токен' : '🔑 Выпустить токен', 'callback_data' => 'acc_api_gen']],
+            [['text' => $this->authorUi($user, ($profile['api_token_preview'] ?? '') !== '' ? 'btn_api_reissue' : 'btn_api_issue'), 'callback_data' => 'acc_api_gen']],
         ];
         if (($profile['api_token_preview'] ?? '') !== '') {
-            $buttons[] = [['text' => '🗑 Отозвать токен', 'callback_data' => 'acc_api_revoke']];
+            $buttons[] = [['text' => $this->authorUi($user, 'btn_api_revoke'), 'callback_data' => 'acc_api_revoke']];
         }
-        $buttons[] = [['text' => '← Назад', 'callback_data' => 'acc_home']];
+        $buttons[] = [['text' => $this->authorUi($user, 'btn_back'), 'callback_data' => 'acc_home']];
         $this->send($user, $text, $buttons);
     }
 
@@ -316,8 +329,8 @@ trait AuthorAccount
             }
             $email = ServiceNotifications::email($text);
             if ($email === null) {
-                $this->send($user, 'Проверьте адрес электронной почты и попробуйте ещё раз.', [
-                    [['text' => '❌ Отмена', 'callback_data' => 'acc_home']],
+                $this->send($user, $this->authorUi($user, 'acc_email_invalid'), [
+                    [['text' => $this->authorUi($user, 'btn_cancel'), 'callback_data' => 'acc_home']],
                 ]);
 
                 return true;
@@ -329,8 +342,8 @@ trait AuthorAccount
         }
         if ($state === 'timezone') {
             if (! in_array($text, DateTimeZone::listIdentifiers(), true)) {
-                $this->send($user, 'Неизвестный часовой пояс. Пример: Europe/Kyiv, Europe/Moscow, UTC.', [
-                    [['text' => '❌ Отмена', 'callback_data' => 'acc_tz']],
+                $this->send($user, $this->authorUi($user, 'acc_tz_invalid'), [
+                    [['text' => $this->authorUi($user, 'btn_cancel'), 'callback_data' => 'acc_tz']],
                 ]);
 
                 return true;
@@ -417,6 +430,6 @@ trait AuthorAccount
 
             return;
         }
-        $this->send($user, 'Для связи с поддержкой используйте команду /support.', []);
+        $this->send($user, $this->authorUi($user, 'support_cmd_hint'), []);
     }
 }

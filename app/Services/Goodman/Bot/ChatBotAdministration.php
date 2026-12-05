@@ -55,16 +55,15 @@ trait ChatBotAdministration
     private function chatBotMenu(int $user): void
     {
         $this->saveSession($user, null);
-        $text = "🤖 Чат-бот\nУправление ботом, сообщениями, трафиком, защитой и монетизацией.";
-        $this->send($user, $text, [
-            [$this->button('🤖 Чат-боты', 'cb_bots'), $this->button('🌐 Язык', 'cb_lang')],
-            [$this->button('🌐 Часовой пояс', 'cb_tz'), $this->button('✉️ Сообщения от бота', 'cb_msgs:menu')],
-            [$this->button('🏷 UTM-метки', 'cb_utm:0'), $this->button('🪪 Формы', 'cb_forms:0')],
-            [$this->button('📬 Рассылка', 'broadcast:0'), $this->button('👥 Реферальная программа', 'cb_ref')],
-            [$this->button('🛡️ Защита контента', 'cb_protect'), $this->button('🎫 Обязательная подписка', 'cb_sub')],
-            [$this->button('🎊 Подарить подписку', 'cb_gift'), $this->button('💸 Донаты', 'cb_donate')],
-            [$this->button('🎁 Промокоды', 'cb_promo:0')],
-            [$this->button('← Назад', 'admin:0')],
+        $this->send($user, $this->adminUi($user, 'cb_menu_text'), [
+            [$this->button($this->adminUi($user, 'cb_bots'), 'cb_bots'), $this->button($this->adminUi($user, 'cb_lang'), 'cb_lang')],
+            [$this->button($this->adminUi($user, 'cb_tz'), 'cb_tz'), $this->button($this->adminUi($user, 'cb_msgs'), 'cb_msgs:menu')],
+            [$this->button($this->adminUi($user, 'cb_utm'), 'cb_utm:0'), $this->button($this->adminUi($user, 'cb_forms'), 'cb_forms:0')],
+            [$this->button($this->adminUi($user, 'cb_broadcast'), 'broadcast:0'), $this->button($this->adminUi($user, 'cb_ref'), 'cb_ref')],
+            [$this->button($this->adminUi($user, 'cb_protect'), 'cb_protect'), $this->button($this->adminUi($user, 'cb_sub'), 'cb_sub')],
+            [$this->button($this->adminUi($user, 'cb_gift'), 'cb_gift'), $this->button($this->adminUi($user, 'cb_donate'), 'cb_donate')],
+            [$this->button($this->adminUi($user, 'cb_promo'), 'cb_promo:0')],
+            [$this->button($this->adminUi($user, 'btn_back'), 'admin:0')],
         ]);
     }
 
@@ -72,13 +71,11 @@ trait ChatBotAdministration
     {
         $this->saveSession($user, null);
         if ($this->project !== null) {
-            $text = "🤖 Управление чат-ботом проекта (#{$this->project})\n\n"
-                .'Вы можете настроить условия покупки и поддержку, переключиться к другим подключённым ботам или отключить этот проект.';
-            $this->send($user, $text, [
-                [$this->button('🤖 К списку ботов', 'menu')],
-                [$this->button('📄 Условия и поддержка', 'settings')],
-                [$this->button('🔌 Отключить проект', 'disconnect')],
-                [$this->button('← Назад', 'cb_menu')],
+            $this->send($user, $this->adminUi($user, 'cb_bots_project_text', ['project' => $this->project]), [
+                [$this->button($this->adminUi($user, 'btn_to_bot_list'), 'menu')],
+                [$this->button($this->adminUi($user, 'btn_terms_support'), 'settings')],
+                [$this->button($this->adminUi($user, 'btn_disconnect'), 'disconnect')],
+                [$this->button($this->adminUi($user, 'btn_back'), 'cb_menu')],
             ]);
 
             return;
@@ -86,11 +83,11 @@ trait ChatBotAdministration
 
         $buttons = [];
         if ($this->allowProjects) {
-            $buttons[] = [$this->button('🤖 Подключённые боты', 'projects')];
+            $buttons[] = [$this->button($this->adminUi($user, 'btn_connected_bots'), 'projects')];
         }
-        $buttons[] = [$this->button('📄 Условия и поддержка', 'settings')];
-        $buttons[] = [$this->button('← Назад', 'cb_menu')];
-        $this->send($user, "🤖 Чат-боты\nУправление основным ботом и подключёнными проектами.", $buttons);
+        $buttons[] = [$this->button($this->adminUi($user, 'btn_terms_support'), 'settings')];
+        $buttons[] = [$this->button($this->adminUi($user, 'btn_back'), 'cb_menu')];
+        $this->send($user, $this->adminUi($user, 'cb_bots_main_text'), $buttons);
     }
 
     private function languageSettingsMenu(int $user): void
@@ -98,10 +95,11 @@ trait ChatBotAdministration
         $this->saveSession($user, null);
         $default = $this->sellingLocale();
         $ask = $this->setting('ask_language', '1') === '1';
-        $text = "🌐 Язык продаж курсов\n\n"
-            .'Текущий язык продаж и сообщений клиентам: '.GoodmanLocale::NAMES[$default]." ({$default})\n"
-            .'Выбор языка учеником при /start: '.($ask ? 'включён' : 'выключен')."\n\n"
-            .'Язык вашего интерфейса в главном боте не зависит от выбранного здесь языка продаж — например, вы можете пользоваться интерфейсом на одном языке, а продавать курсы на английском.';
+        $text = $this->adminUi($user, 'cb_lang_text', [
+            'name' => GoodmanLocale::NAMES[$default],
+            'code' => $default,
+            'ask' => $this->adminUi($user, $ask ? 'state_on_f' : 'state_off_f'),
+        ]);
         $toggle = $ask ? 'off' : 'on';
         $langButtons = array_map(
             fn (string $code, string $name): array => $this->button(($code === $default ? '● ' : '').$name, "cb_lang_set:{$code}"),
@@ -110,9 +108,9 @@ trait ChatBotAdministration
         );
         $this->send($user, $text, [
             ...array_chunk($langButtons, 2),
-            [$this->button($ask ? '🔴 Выключить выбор языка на /start' : '🟢 Включить выбор языка на /start', "cb_lang_ask:{$toggle}")],
-            [$this->button('✉️ Сообщения от бота', 'cb_msgs:menu')],
-            [$this->button('← Назад', 'cb_menu')],
+            [$this->button($this->adminUi($user, $ask ? 'btn_ask_lang_off' : 'btn_ask_lang_on'), "cb_lang_ask:{$toggle}")],
+            [$this->button($this->adminUi($user, 'cb_msgs'), 'cb_msgs:menu')],
+            [$this->button($this->adminUi($user, 'btn_back'), 'cb_menu')],
         ]);
     }
 
@@ -145,9 +143,9 @@ trait ChatBotAdministration
                 $row,
             );
         }
-        $buttons[] = [$this->button('✏️ Ввести часовой пояс вручную', 'cb_tz_input')];
-        $buttons[] = [$this->button('← Назад', 'cb_menu')];
-        $this->send($user, "🌐 Часовой пояс бота\n\nТекущий пояс: {$current}\nИспользуется при отображении дат открытия уроков и окончания доступа.", $buttons);
+        $buttons[] = [$this->button($this->adminUi($user, 'btn_cb_tz_manual'), 'cb_tz_input')];
+        $buttons[] = [$this->button($this->adminUi($user, 'btn_back'), 'cb_menu')];
+        $this->send($user, $this->adminUi($user, 'cb_tz_text', ['tz' => $current]), $buttons);
     }
 
     private function selectTimezone(int $user, string $tz): void
@@ -162,15 +160,15 @@ trait ChatBotAdministration
     private function beginTimezoneInput(int $user): void
     {
         $this->saveSession($user, ['type' => 'timezone']);
-        $this->send($user, 'Отправьте название часового пояса в формате IANA, например Europe/Kyiv, Europe/Moscow или Asia/Dubai.', [
-            [$this->button('❌ Отмена', 'cb_tz')],
+        $this->send($user, $this->adminUi($user, 'acc_tz_prompt'), [
+            [$this->button($this->adminUi($user, 'btn_cancel'), 'cb_tz')],
         ]);
     }
 
     private function saveTimezoneInput(int $user, string $text): void
     {
         if (! in_array($text, DateTimeZone::listIdentifiers(), true)) {
-            $this->send($user, 'Неизвестный часовой пояс. Пример: Europe/Kyiv, Europe/Berlin, UTC.');
+            $this->send($user, $this->adminUi($user, 'cb_tz_invalid'));
 
             return;
         }
@@ -182,14 +180,13 @@ trait ChatBotAdministration
     {
         $this->saveSession($user, null);
         $enabled = $this->protectContentEnabled();
-        $text = "🛡️ Защита контента\n\n"
-            ."Статус защиты от копирования и пересылки: ".($enabled ? 'включена' : 'выключена').".\n\n"
-            ."Когда защита включена, уроки, файлы, приветствия, рассылки и ссылки-приглашения отправляются ученикам с запретом сохранения и пересылки (protect_content).\n"
-            .'Закрытые каналы и группы дополнительно защищены индивидуальными заявками на вступление.';
+        $text = $this->adminUi($user, 'cb_protect_text', [
+            'state' => $this->adminUi($user, $enabled ? 'protect_on' : 'protect_off'),
+        ]);
         $toggle = $enabled ? 'off' : 'on';
         $this->send($user, $text, [
-            [$this->button($enabled ? '🔓 Выключить защиту' : '🛡️ Включить защиту', "cb_protect_toggle:{$toggle}")],
-            [$this->button('← Назад', 'cb_menu')],
+            [$this->button($this->adminUi($user, $enabled ? 'btn_protect_off' : 'btn_protect_on'), "cb_protect_toggle:{$toggle}")],
+            [$this->button($this->adminUi($user, 'btn_back'), 'cb_menu')],
         ]);
     }
 
@@ -207,21 +204,21 @@ trait ChatBotAdministration
         $this->saveSession($user, null);
         $enabled = $this->requiredSubscriptionEnabled();
         $chats = $this->query('SELECT * FROM {{read:required_chats}} ORDER BY chat_id')->fetchAll();
-        $text = "🎫 Обязательная подписка\n\n"
-            .'Статус: '.($enabled ? 'включена' : 'выключена')."\n"
-            .'Каналов/групп в списке: '.count($chats)."\n\n"
-            .'Ученик перед использованием бота должен быть подписан на добавленные каналы или группы (кроме активации уже оплаченного заказа).';
+        $text = $this->adminUi($user, 'cb_sub_text', [
+            'state' => $this->adminUi($user, $enabled ? 'sub_on' : 'sub_off'),
+            'count' => count($chats),
+        ]);
         $toggle = $enabled ? 'off' : 'on';
         $buttons = [
-            [$this->button($enabled ? '🔴 Выключить проверку' : '🟢 Включить проверку', "cb_sub_toggle:{$toggle}")],
+            [$this->button($this->adminUi($user, $enabled ? 'btn_sub_off' : 'btn_sub_on'), "cb_sub_toggle:{$toggle}")],
         ];
         if (count($chats) < 5) {
-            $buttons[] = [$this->button('➕ Добавить канал или группу', 'cb_sub_add')];
+            $buttons[] = [$this->button($this->adminUi($user, 'btn_sub_add'), 'cb_sub_add')];
         }
         foreach ($chats as $chat) {
-            $buttons[] = [$this->button('🗑 Удалить · '.$chat['title'], "cb_sub_del:{$chat['chat_id']}")];
+            $buttons[] = [$this->button($this->adminUi($user, 'btn_sub_del', ['title' => $chat['title']]), "cb_sub_del:{$chat['chat_id']}")];
         }
-        $buttons[] = [$this->button('← Назад', 'cb_menu')];
+        $buttons[] = [$this->button($this->adminUi($user, 'btn_back'), 'cb_menu')];
         $this->send($user, $text, $buttons);
     }
 
@@ -237,8 +234,8 @@ trait ChatBotAdministration
     private function beginAddRequiredChat(int $user): void
     {
         $this->saveSession($user, ['type' => 'required_chat']);
-        $this->send($user, "Отправьте @username публичного канала/группы или числовой ID и ссылку-приглашение через пробел (например: -1001234567890 https://t.me/+xxxx).\nБот должен быть администратором этого канала или группы.", [
-            [$this->button('❌ Отмена', 'cb_sub')],
+        $this->send($user, $this->adminUi($user, 'sub_add_prompt'), [
+            [$this->button($this->adminUi($user, 'btn_cancel'), 'cb_sub')],
         ]);
     }
 
@@ -248,7 +245,7 @@ trait ChatBotAdministration
         $target = $parts[0] ?? '';
         $inviteUrl = trim($parts[1] ?? '');
         if (! preg_match('/^(?:-[1-9][0-9]{1,17}|@[A-Za-z0-9_]{4,32})$/D', $target)) {
-            $this->send($user, 'Укажите @username или числовой ID канала/группы (начинается с -100).');
+            $this->send($user, $this->adminUi($user, 'sub_target_invalid'));
 
             return;
         }
@@ -258,7 +255,7 @@ trait ChatBotAdministration
             $member = ($this->api)('getChatMember', ['chat_id' => $info['id'], 'user_id' => $me['id']]);
             if (! in_array($info['type'] ?? '', ['channel', 'supergroup', 'group'], true)
                 || ! in_array($member['status'] ?? '', ['administrator', 'creator'], true)) {
-                $this->send($user, 'Добавьте бота администратором в этот канал или группу и попробуйте снова.');
+                $this->send($user, $this->adminUi($user, 'sub_not_admin'));
 
                 return;
             }
@@ -272,7 +269,7 @@ trait ChatBotAdministration
                 $inviteUrl = ($this->api)('createChatInviteLink', ['chat_id' => $info['id']])['invite_link'] ?? '';
             }
             if (! GoodmanConfig::https($inviteUrl)) {
-                $this->send($user, 'Для закрытого чата укажите HTTPS-ссылку приглашения через пробел после ID.');
+                $this->send($user, $this->adminUi($user, 'sub_need_invite'));
 
                 return;
             }
@@ -287,7 +284,7 @@ trait ChatBotAdministration
             if (! in_array($exception->getCode(), [400, 403], true)) {
                 throw $exception;
             }
-            $this->send($user, 'Не удалось проверить канал или группу. Проверьте ID/username и права бота.');
+            $this->send($user, $this->adminUi($user, 'sub_check_failed'));
         }
     }
 
@@ -309,20 +306,20 @@ trait ChatBotAdministration
              FROM {{read:utm_links:l}} ORDER BY l.id DESC LIMIT ? OFFSET ?',
             [$limit, $page * GoodmanConfig::PAGE],
         )->fetchAll();
-        $buttons = [[$this->button('➕ Создать UTM-метку', 'cb_utm_new')]];
+        $buttons = [[$this->button($this->adminUi($user, 'btn_utm_new'), 'cb_utm_new')]];
         foreach (array_slice($links, 0, GoodmanConfig::PAGE) as $link) {
             $buttons[] = [$this->button("{$link['name']} · {$link['clicks']} / {$link['leads']}", "cb_utm_info:{$link['id']}")];
         }
-        $this->send($user, '🏷 UTM-метки для отслеживания источников трафика', $this->pages(
-            $user, $buttons, 'cb_utm:', $page, count($links) === $limit, [$this->button('← Назад', 'cb_menu')],
+        $this->send($user, $this->adminUi($user, 'utm_title'), $this->pages(
+            $user, $buttons, 'cb_utm:', $page, count($links) === $limit, [$this->button($this->adminUi($user, 'btn_back'), 'cb_menu')], true,
         ));
     }
 
     private function beginUtmCreate(int $user): void
     {
         $this->saveSession($user, ['type' => 'utm', 'step' => 'name']);
-        $this->send($user, 'Введите название источника трафика (например, Telegram Ads), до 40 символов.', [
-            [$this->button('❌ Отмена', 'cb_utm:0')],
+        $this->send($user, $this->adminUi($user, 'utm_name_prompt'), [
+            [$this->button($this->adminUi($user, 'btn_cancel'), 'cb_utm:0')],
         ]);
     }
 
@@ -338,13 +335,13 @@ trait ChatBotAdministration
     {
         if ($session['step'] === 'name') {
             if ($text === '' || mb_strlen($text) > 40 || str_contains($text, "\n")) {
-                $this->send($user, 'Введите название одной строкой, до 40 символов.');
+                $this->send($user, $this->adminUi($user, 'prompt_title_invalid'));
 
                 return;
             }
             $this->saveSession($user, [...$session, 'step' => 'code', 'name' => $text]);
-            $this->send($user, 'Отправьте код метки (латиница, цифры, _ или -, до 32 символов) или «-» для автогенерации.', [
-                [$this->button('❌ Отмена', 'cb_utm:0')],
+            $this->send($user, $this->adminUi($user, 'utm_code_prompt'), [
+                [$this->button($this->adminUi($user, 'btn_cancel'), 'cb_utm:0')],
             ]);
 
             return;
@@ -352,26 +349,26 @@ trait ChatBotAdministration
         if ($session['step'] === 'code') {
             $code = $text === '-' ? substr(bin2hex(random_bytes(5)), 0, 10) : $text;
             if (! preg_match('/^[A-Za-z0-9_-]{1,32}$/D', $code)) {
-                $this->send($user, 'Код должен содержать от 1 до 32 символов: латинские буквы, цифры, _ или -.');
+                $this->send($user, $this->adminUi($user, 'utm_code_invalid'));
 
                 return;
             }
             if ($this->row('SELECT 1 FROM {{read:utm_links}} WHERE code = ?', [$code])) {
-                $this->send($user, 'Такой код уже используется. Введите другой.');
+                $this->send($user, $this->adminUi($user, 'utm_code_exists'));
 
                 return;
             }
             $this->saveSession($user, [...$session, 'step' => 'course', 'code' => $code]);
-            $this->send($user, 'Отправьте числовой ID курса, чтобы вести трафик сразу на курс, или нажмите кнопку для перехода в главное меню.', [
-                [$this->button('🏠 На главное меню', 'cb_utm_target:0')],
-                [$this->button('❌ Отмена', 'cb_utm:0')],
+            $this->send($user, $this->adminUi($user, 'utm_target_prompt'), [
+                [$this->button($this->adminUi($user, 'btn_utm_main'), 'cb_utm_target:0')],
+                [$this->button($this->adminUi($user, 'btn_cancel'), 'cb_utm:0')],
             ]);
 
             return;
         }
         if ($session['step'] === 'course') {
             if (! ctype_digit($text) || ((int) $text > 0 && ! $this->getCourse((int) $text))) {
-                $this->send($user, 'Укажите существующий ID курса или 0.');
+                $this->send($user, $this->adminUi($user, 'utm_course_invalid'));
 
                 return;
             }
@@ -440,22 +437,25 @@ trait ChatBotAdministration
             }
         } catch (TelegramError) {
         }
-        $target = $link['course_id'] ? "курс #{$link['course_id']}" : 'главное меню';
+        $target = $link['course_id']
+            ? $this->adminUi($user, 'utm_target_course', ['id' => $link['course_id']])
+            : $this->adminUi($user, 'utm_target_menu');
         $totalOrders = (int) $starsSales['count'] + $webSales;
 
-        $text = "🏷 {$link['name']}\n"
-            ."Цель: {$target}\n"
-            ."Ссылка: {$botLink}\n\n"
-            ."Переходы: {$link['clicks']}\n"
-            ."Уникальные пользователи: {$visits['unique_users']}\n"
-            ."Новые подписчики: {$visits['new_users']}\n"
-            ."Записи на курсы: {$enrollments}\n"
-            ."Оплаченные покупки: {$totalOrders}"
-            .($starsSales['total'] ? " ({$starsSales['total']} ⭐)" : '');
+        $text = $this->adminUi($user, 'utm_card', [
+            'name' => $link['name'],
+            'target' => $target,
+            'link' => $botLink,
+            'clicks' => $link['clicks'],
+            'unique' => $visits['unique_users'],
+            'new' => $visits['new_users'],
+            'enrollments' => $enrollments,
+            'orders' => $totalOrders,
+        ]).($starsSales['total'] ? " ({$starsSales['total']} ⭐)" : '');
 
         $this->send($user, $text, [
-            [$this->button('🗑 Удалить метку', "cb_utm_del:{$id}")],
-            [$this->button('← К UTM-меткам', 'cb_utm:0')],
+            [$this->button($this->adminUi($user, 'btn_utm_del'), "cb_utm_del:{$id}")],
+            [$this->button($this->adminUi($user, 'btn_to_utm'), 'cb_utm:0')],
         ]);
     }
 
@@ -472,16 +472,16 @@ trait ChatBotAdministration
     private function referralStub(int $user): void
     {
         $this->saveSession($user, null);
-        $this->send($user, "👥 Реферальная программа\n\nРаздел находится в разработке (заглушка). Здесь появится управление реферальными вознаграждениями и выгрузка статистики.", [
-            [$this->button('← Назад', 'cb_menu')],
+        $this->send($user, $this->adminUi($user, 'cb_ref_stub'), [
+            [$this->button($this->adminUi($user, 'btn_back'), 'cb_menu')],
         ]);
     }
 
     private function chatBotComingSoon(int $user, string $title): void
     {
         $this->saveSession($user, null);
-        $this->send($user, "{$title}\n\nРаздел готовится к запуску в следующем обновлении.", [
-            [$this->button('← Назад', 'cb_menu')],
+        $this->send($user, $this->adminUi($user, 'cb_soon', ['title' => $title]), [
+            [$this->button($this->adminUi($user, 'btn_back'), 'cb_menu')],
         ]);
     }
 }

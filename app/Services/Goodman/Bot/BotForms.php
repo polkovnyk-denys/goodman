@@ -20,28 +20,32 @@ trait BotForms
              FROM {{read:forms:f}} ORDER BY f.id DESC LIMIT ? OFFSET ?',
             [$limit, $page * GoodmanConfig::PAGE],
         )->fetchAll();
-        $buttons = [[$this->button('➕ Создать форму', 'cb_form_new')]];
+        $buttons = [[$this->button($this->adminUi($user, 'btn_form_new'), 'cb_form_new')]];
         foreach (array_slice($forms, 0, GoodmanConfig::PAGE) as $form) {
-            $status = $form['enabled'] ? '●' : '○';
-            $buttons[] = [$this->button("{$status} {$form['title']} · {$form['questions']} вопр. · {$form['submissions']} отв.", "cb_form_info:{$form['id']}")];
+            $buttons[] = [$this->button($this->adminUi($user, 'form_row', [
+                'status' => $form['enabled'] ? '●' : '○',
+                'title' => $form['title'],
+                'questions' => $form['questions'],
+                'submissions' => $form['submissions'],
+            ]), "cb_form_info:{$form['id']}")];
         }
-        $this->send($user, '🪪 Формы и опросы для клиентов', $this->pages(
-            $user, $buttons, 'cb_forms:', $page, count($forms) === $limit, [$this->button('← Назад', 'cb_menu')],
+        $this->send($user, $this->adminUi($user, 'forms_title'), $this->pages(
+            $user, $buttons, 'cb_forms:', $page, count($forms) === $limit, [$this->button($this->adminUi($user, 'btn_back'), 'cb_menu')], true,
         ));
     }
 
     private function beginFormCreate(int $user): void
     {
         $this->saveSession($user, ['type' => 'form_create']);
-        $this->send($user, 'Введите название формы или опроса (от 1 до 40 символов).', [
-            [$this->button('❌ Отмена', 'cb_forms:0')],
+        $this->send($user, $this->adminUi($user, 'form_name_prompt'), [
+            [$this->button($this->adminUi($user, 'btn_cancel'), 'cb_forms:0')],
         ]);
     }
 
     private function saveNewForm(int $user, string $text): void
     {
         if ($text === '' || mb_strlen($text) > 40 || str_contains($text, "\n")) {
-            $this->send($user, 'Введите название одной строкой, до 40 символов.');
+            $this->send($user, $this->adminUi($user, 'prompt_title_invalid'));
 
             return;
         }
@@ -76,24 +80,27 @@ trait BotForms
             }
         } catch (TelegramError) {
         }
-        $status = $form['enabled'] ? 'включена' : 'выключена';
-        $text = "🪪 {$form['title']} (#{$id})\n"
-            ."Статус: {$status}\n"
-            ."Вопросов: ".count($questions)."\n"
-            ."Заполнений: {$submissions}\n"
-            ."Ссылка: {$link}";
+        $status = $this->adminUi($user, $form['enabled'] ? 'form_status_on' : 'form_status_off');
+        $text = $this->adminUi($user, 'form_card', [
+            'title' => $form['title'],
+            'id' => $id,
+            'status' => $status,
+            'questions' => count($questions),
+            'submissions' => $submissions,
+            'link' => $link,
+        ]);
         if ($questions !== []) {
-            $text .= "\n\nВопросы:";
+            $text .= "\n\n".$this->adminUi($user, 'form_questions_hdr');
             foreach ($questions as $index => $question) {
-                $kind = $question['kind'] === 'choice' ? 'опрос' : 'текст';
+                $kind = $this->adminUi($user, $question['kind'] === 'choice' ? 'form_kind_choice' : 'form_kind_text');
                 $text .= "\n".($index + 1).". [{$kind}] ".$question['prompt'];
             }
         }
         $this->send($user, $text, [
-            [$this->button('📝 Добавить вопрос (текст)', "cb_form_q_text:{$id}"), $this->button('📊 Добавить опрос (кнопки)', "cb_form_q_choice:{$id}")],
-            [$this->button('📈 Результаты и аналитика', "cb_form_stats:{$id}.0")],
-            [$this->button($form['enabled'] ? '🔴 Выключить' : '🟢 Включить', "cb_form_toggle:{$id}"), $this->button('🗑 Удалить', "cb_form_del:{$id}")],
-            [$this->button('← К формам', 'cb_forms:0')],
+            [$this->button($this->adminUi($user, 'btn_form_q_text'), "cb_form_q_text:{$id}"), $this->button($this->adminUi($user, 'btn_form_q_choice'), "cb_form_q_choice:{$id}")],
+            [$this->button($this->adminUi($user, 'btn_form_stats'), "cb_form_stats:{$id}.0")],
+            [$this->button($this->adminUi($user, $form['enabled'] ? 'btn_disable' : 'btn_enable'), "cb_form_toggle:{$id}"), $this->button($this->adminUi($user, 'btn_delete'), "cb_form_del:{$id}")],
+            [$this->button($this->adminUi($user, 'btn_to_forms'), 'cb_forms:0')],
         ]);
     }
 
@@ -103,8 +110,8 @@ trait BotForms
             return;
         }
         $this->saveSession($user, ['type' => 'form_question', 'form_id' => $formId, 'kind' => $kind, 'step' => 'prompt']);
-        $this->send($user, 'Отправьте текст вопроса (до 500 символов).', [
-            [$this->button('❌ Отмена', "cb_form_info:{$formId}")],
+        $this->send($user, $this->adminUi($user, 'form_q_prompt'), [
+            [$this->button($this->adminUi($user, 'btn_cancel'), "cb_form_info:{$formId}")],
         ]);
     }
 
@@ -113,14 +120,14 @@ trait BotForms
         $formId = (int) $session['form_id'];
         if ($session['step'] === 'prompt') {
             if ($text === '' || mb_strlen($text) > 500) {
-                $this->send($user, 'Введите текст вопроса от 1 до 500 символов.');
+                $this->send($user, $this->adminUi($user, 'form_q_invalid'));
 
                 return;
             }
             if ($session['kind'] === 'choice') {
                 $this->saveSession($user, [...$session, 'step' => 'options', 'prompt' => $text]);
-                $this->send($user, 'Отправьте от 2 до 8 вариантов ответа (каждый с новой строки).', [
-                    [$this->button('❌ Отмена', "cb_form_info:{$formId}")],
+                $this->send($user, $this->adminUi($user, 'form_opts_prompt'), [
+                    [$this->button($this->adminUi($user, 'btn_cancel'), "cb_form_info:{$formId}")],
                 ]);
 
                 return;
@@ -136,13 +143,13 @@ trait BotForms
                 static fn (string $option): bool => $option !== '',
             ));
             if (count($options) < 2 || count($options) > 8) {
-                $this->send($user, 'Укажите от 2 до 8 непустых вариантов (каждый на новой строке).');
+                $this->send($user, $this->adminUi($user, 'form_opts_invalid'));
 
                 return;
             }
             foreach ($options as $option) {
                 if (mb_strlen($option) > 60) {
-                    $this->send($user, 'Каждый вариант ответа должен быть не длиннее 60 символов.');
+                    $this->send($user, $this->adminUi($user, 'form_opt_len_invalid'));
 
                     return;
                 }
@@ -212,7 +219,7 @@ trait BotForms
             }
         }
 
-        $text = "📊 {$form['title']}\nВсего прохождений: {$total}";
+        $text = $this->adminUi($user, 'form_stats_header', ['title' => $form['title'], 'total' => $total]);
         foreach ($questions as $question) {
             if ($question['kind'] === 'choice') {
                 $text .= "\n\n{$question['prompt']}";
@@ -235,7 +242,7 @@ trait BotForms
         }
 
         $this->send($user, mb_strimwidth($text, 0, 3900, '…'), $this->pages(
-            $user, [], "cb_form_stats:{$formId}.", $page, count($slice) === $limit, [$this->button('← К форме', "cb_form_info:{$formId}")],
+            $user, [], "cb_form_stats:{$formId}.", $page, count($slice) === $limit, [$this->button($this->adminUi($user, 'btn_to_form'), "cb_form_info:{$formId}")], true,
         ));
     }
 

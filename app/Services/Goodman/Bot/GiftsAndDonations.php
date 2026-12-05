@@ -37,15 +37,15 @@ trait GiftsAndDonations
         $enabled = $this->giftsEnabled();
         $active = (int) $this->query("SELECT COUNT(*) FROM {{read:gifts}} WHERE state = 'active'")->fetchColumn();
         $claimed = (int) $this->query("SELECT COUNT(*) FROM {{read:gifts}} WHERE state = 'claimed'")->fetchColumn();
-        $text = "🎊 Подарить подписку\n\n"
-            .'Статус: '.($enabled ? 'включено' : 'выключено')."\n"
-            ."Ожидают активации: {$active}\n"
-            ."Активировано подарков: {$claimed}\n\n"
-            .'Покупатели смогут оплатить курс в подарок через Telegram Stars, веб-кассу или тестовый режим и получить ссылку ?start=gift_... для передачи получателю.';
+        $text = $this->adminUi($user, 'gifts_card', [
+            'status' => $this->adminUi($user, $enabled ? 'gift_on' : 'gift_off'),
+            'active' => $active,
+            'claimed' => $claimed,
+        ]);
         $toggle = $enabled ? 'off' : 'on';
         $this->send($user, $text, [
-            [$this->button($enabled ? '🔴 Выключить' : '🟢 Включить', "cb_gift_toggle:{$toggle}")],
-            [$this->button('← Назад', 'cb_menu')],
+            [$this->button($this->adminUi($user, $enabled ? 'btn_disable' : 'btn_enable'), "cb_gift_toggle:{$toggle}")],
+            [$this->button($this->adminUi($user, 'btn_back'), 'cb_menu')],
         ]);
     }
 
@@ -65,18 +65,19 @@ trait GiftsAndDonations
         $starsTotal = (int) $this->query("SELECT COALESCE(SUM(amount), 0) FROM {{read:donations}} WHERE channel = 'stars' AND state = 'paid'")->fetchColumn();
         $paidCount = (int) $this->query("SELECT COUNT(*) FROM {{read:donations}} WHERE state = 'paid'")->fetchColumn();
         $presets = implode(', ', $this->donationStarPresets());
-        $text = "💸 Донаты\n\n"
-            .'Статус: '.($enabled ? 'включены' : 'выключены')."\n"
-            ."Суммы в Telegram Stars: {$presets}\n"
-            ."Получено донатов: {$paidCount}".($starsTotal ? " ({$starsTotal} ⭐)" : '');
+        $text = $this->adminUi($user, 'donations_card', [
+            'status' => $this->adminUi($user, $enabled ? 'donations_on' : 'donations_off'),
+            'presets' => $presets,
+            'count' => $paidCount,
+        ]).($starsTotal ? " ({$starsTotal} ⭐)" : '');
         if ($this->checkout !== null) {
-            $text .= "\nСтраница донатов на сайте: ".$this->checkout->link('donate');
+            $text .= $this->adminUi($user, 'donations_web_line', ['url' => $this->checkout->link('donate')]);
         }
         $toggle = $enabled ? 'off' : 'on';
         $this->send($user, $text, [
-            [$this->button($enabled ? '🔴 Выключить' : '🟢 Включить', "cb_donate_toggle:{$toggle}")],
-            [$this->button('💰 Настроить суммы ⭐', 'cb_donate_amounts')],
-            [$this->button('← Назад', 'cb_menu')],
+            [$this->button($this->adminUi($user, $enabled ? 'btn_disable' : 'btn_enable'), "cb_donate_toggle:{$toggle}")],
+            [$this->button($this->adminUi($user, 'btn_donate_amounts'), 'cb_donate_amounts')],
+            [$this->button($this->adminUi($user, 'btn_back'), 'cb_menu')],
         ]);
     }
 
@@ -92,8 +93,8 @@ trait GiftsAndDonations
     private function beginDonateAmounts(int $user): void
     {
         $this->saveSession($user, ['type' => 'donate_amounts']);
-        $this->send($user, 'Отправьте от 1 до 6 сумм в ⭐ через запятую (например: 50, 100, 250, 500).', [
-            [$this->button('❌ Отмена', 'cb_donate')],
+        $this->send($user, $this->adminUi($user, 'donate_amounts_prompt'), [
+            [$this->button($this->adminUi($user, 'btn_cancel'), 'cb_donate')],
         ]);
     }
 
@@ -103,7 +104,7 @@ trait GiftsAndDonations
         foreach (explode(',', $text) as $part) {
             $value = filter_var(trim($part), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 25000]]);
             if ($value === false) {
-                $this->send($user, 'Проверьте список: используйте целые числа от 1 до 25000 через запятую.');
+                $this->send($user, $this->adminUi($user, 'donate_amounts_invalid'));
 
                 return;
             }
@@ -111,7 +112,7 @@ trait GiftsAndDonations
         }
         $amounts = array_values(array_unique($amounts));
         if ($amounts === [] || count($amounts) > 6) {
-            $this->send($user, 'Укажите от 1 до 6 сумм через запятую.');
+            $this->send($user, $this->adminUi($user, 'donate_amounts_invalid'));
 
             return;
         }

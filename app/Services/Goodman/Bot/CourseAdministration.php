@@ -9,13 +9,6 @@ use App\Services\Goodman\GoodmanLocale;
 
 trait CourseAdministration
 {
-    private const SETTINGS = [
-        'default_language' => '🌐 Язык по умолчанию',
-        'ask_language' => '🗣️ Выбор языка при запуске',
-        'support' => '🤝 Контакт поддержки',
-        'terms' => '📄 Адрес условий покупки',
-    ];
-
     private function adminAction(int $user, string $action, int $id, string $argument): void
     {
         if (! in_array($user, $this->admins, true)) {
@@ -127,21 +120,21 @@ trait CourseAdministration
         $this->saveSession($user, null);
         $limit = GoodmanConfig::PAGE + 1;
         $courses = $this->query('SELECT * FROM {{read:courses}} ORDER BY id DESC LIMIT ? OFFSET ?', [$limit, $page * GoodmanConfig::PAGE])->fetchAll();
-        $buttons = [[$this->button('➕ Создать курс', 'new_course')],
-            [$this->button('🤖 Чат-бот', 'cb_menu'), $this->button('💳 Платёжные системы', 'ext_cfg')],
-            [$this->button('⚡ Автоматизация', 'automation:0.0'), $this->button('👥 Команда поддержки', 'support_team:0')]];
+        $buttons = [[$this->button($this->adminUi($user, 'btn_create_course'), 'new_course')],
+            [$this->button($this->adminUi($user, 'btn_chatbot'), 'cb_menu'), $this->button($this->adminUi($user, 'btn_payment_systems'), 'ext_cfg')],
+            [$this->button($this->adminUi($user, 'btn_automation'), 'automation:0.0'), $this->button($this->adminUi($user, 'btn_support_team'), 'support_team:0')]];
         if ($this->control === null) {
-            $buttons[] = [$this->button('📥 Входящие обращения', 'support_inbox:0')];
+            $buttons[] = [$this->button($this->adminUi($user, 'btn_support_inbox'), 'support_inbox:0')];
         }
         foreach (array_slice($courses, 0, GoodmanConfig::PAGE) as $course) {
             $prefix = $course['published'] ? '● ' : '○ ';
             $buttons[] = [$this->button($prefix.$course['title'], "admin_course:{$course['id']}")];
         }
         if ($this->project !== null) {
-            $buttons[] = [$this->button('🔌 Отключить проект', 'disconnect')];
+            $buttons[] = [$this->button($this->adminUi($user, 'btn_disconnect'), 'disconnect')];
         }
-        $this->send($user, 'Кабинет автора',
-            $this->pages($user, $buttons, 'admin:', $page, count($courses) === $limit, [$this->button('🏠 Главная', 'menu')]));
+        $this->send($user, $this->adminUi($user, 'admin_cabinet_title'),
+            $this->pages($user, $buttons, 'admin:', $page, count($courses) === $limit, [$this->button($this->adminUi($user, 'btn_home'), 'menu')], true));
     }
 
     private function adminCourse(int $user, int $id): void
@@ -155,21 +148,28 @@ trait CourseAdministration
         }
         $lessons = $this->row('SELECT COUNT(*) AS count FROM {{read:lessons}} WHERE course_id = ?', [$id])['count'];
         $students = $this->row('SELECT COUNT(*) AS count FROM {{read:active_access}} WHERE course_id = ?', [$id])['count'];
-        $status = $course['published'] ? 'Запись открыта' : 'Запись закрыта';
-        $price = $course['stars'] ? "{$course['stars']} ⭐" : 'бесплатно';
-        $text = "{$course['title']}\nКурс #{$id} · {$status}\nЦена — {$price}\nСрок доступа — "
-            .$this->duration($course['days'])."\nУроков — {$lessons}\nУчеников с доступом — {$students}";
+        $status = $this->adminUi($user, $course['published'] ? 'course_open' : 'course_closed');
+        $price = $course['stars'] ? "{$course['stars']} ⭐" : $this->adminUi($user, 'course_free');
+        $text = $this->adminUi($user, 'course_card', [
+            'title' => $course['title'],
+            'id' => $id,
+            'status' => $status,
+            'price' => $price,
+            'term' => GoodmanLocale::duration($this->adminLocale($user), (int) $course['days']),
+            'lessons' => $lessons,
+            'students' => $students,
+        ]);
         $buttons = [
-            [$this->button('➕ Добавить урок', "new_lesson:{$id}"), $this->button('✏️ Редактировать уроки', "edit_lessons:{$id}.0")],
-            [$this->button('⚙️ Настройки курса', "edit_course:{$id}"), $this->button('💰 Платежи', "sales:{$id}.0")],
-            [$this->button('⚡ Действия курса', "automation:{$id}.0")],
+            [$this->button($this->adminUi($user, 'btn_add_lesson'), "new_lesson:{$id}"), $this->button($this->adminUi($user, 'btn_edit_lessons'), "edit_lessons:{$id}.0")],
+            [$this->button($this->adminUi($user, 'btn_course_settings'), "edit_course:{$id}"), $this->button($this->adminUi($user, 'btn_payments'), "sales:{$id}.0")],
+            [$this->button($this->adminUi($user, 'btn_course_actions'), "automation:{$id}.0")],
             $course['published']
-                ? [$this->button('🔗 Ссылка на курс', "share:{$id}"), $this->button('🔒 Закрыть запись', "hide:{$id}")]
-                : [$this->button('🚀 Опубликовать', "publish:{$id}")],
-            [$this->button('⚙️ Кабинет автора', 'admin:0')],
+                ? [$this->button($this->adminUi($user, 'btn_course_link'), "share:{$id}"), $this->button($this->adminUi($user, 'btn_close_enroll'), "hide:{$id}")]
+                : [$this->button($this->adminUi($user, 'btn_publish'), "publish:{$id}")],
+            [$this->button($this->adminUi($user, 'btn_admin_cabinet'), 'admin:0')],
         ];
         if ($this->checkout !== null) {
-            array_splice($buttons, 3, 0, [[$this->button('🌐 Веб-продажи', "ext_course:{$id}")]]);
+            array_splice($buttons, 3, 0, [[$this->button($this->adminUi($user, 'btn_web_sales'), "ext_course:{$id}")]]);
         }
         $this->send($user, $text, $buttons);
     }
@@ -184,10 +184,10 @@ trait CourseAdministration
         )->fetchAll();
         $buttons = [];
         foreach (array_slice($lessons, 0, GoodmanConfig::PAGE) as $lesson) {
-            $buttons[] = [$this->button("День {$lesson['delay_days']} · {$lesson['title']}", "edit_lesson:{$lesson['id']}")];
+            $buttons[] = [$this->button($this->adminUi($user, 'lesson_row', ['days' => $lesson['delay_days'], 'title' => $lesson['title']]), "edit_lesson:{$lesson['id']}")];
         }
-        $this->send($user, $lessons ? 'Выберите урок для редактирования.' : 'На этой странице нет уроков.',
-            $this->pages($user, $buttons, "edit_lessons:{$id}.", $page, count($lessons) === $limit, [$this->button('← К курсу', "admin_course:{$id}")]));
+        $this->send($user, $this->adminUi($user, $lessons ? 'lessons_choose' : 'lessons_empty'),
+            $this->pages($user, $buttons, "edit_lessons:{$id}.", $page, count($lessons) === $limit, [$this->button($this->adminUi($user, 'btn_to_course'), "admin_course:{$id}")], true));
     }
 
     private function publish(int $user, int $id, bool $published): void
@@ -200,23 +200,23 @@ trait CourseAdministration
         }
         if ($published) {
             if (! $this->row('SELECT id FROM {{read:lessons}} WHERE course_id = ? LIMIT 1', [$id])) {
-                $this->send($user, 'Добавьте хотя бы один урок перед публикацией.', [
-                    [$this->button('➕ Добавить урок', "new_lesson:{$id}")],
-                    [$this->button('← К курсу', "admin_course:{$id}")],
+                $this->send($user, $this->adminUi($user, 'publish_need_lesson'), [
+                    [$this->button($this->adminUi($user, 'btn_add_lesson'), "new_lesson:{$id}")],
+                    [$this->button($this->adminUi($user, 'btn_to_course'), "admin_course:{$id}")],
                 ]);
 
                 return;
             }
             if ($course['stars'] && ! $this->paymentsEnabled()) {
                 if (! $this->starsEnabledSetting()) {
-                    $this->send($user, 'Telegram Stars выключены. Включите их в разделе «Платёжные системы» или укажите цену 0 ⭐.', [
+                    $this->send($user, $this->adminUi($user, 'publish_stars_disabled'), [
                         [$this->button('Telegram Stars ⭐', 'ext_stars')],
-                        [$this->button('← К курсу', "admin_course:{$id}")],
+                        [$this->button($this->adminUi($user, 'btn_to_course'), "admin_course:{$id}")],
                     ]);
                 } else {
-                    $this->send($user, 'Для продаж укажите ссылку на условия покупки и настройте поддержку.', [
-                        [$this->button('⚙️ Настройки бота', 'settings')],
-                        [$this->button('← К курсу', "admin_course:{$id}")],
+                    $this->send($user, $this->adminUi($user, 'publish_need_terms'), [
+                        [$this->button($this->adminUi($user, 'btn_settings_bot'), 'settings')],
+                        [$this->button($this->adminUi($user, 'btn_to_course'), "admin_course:{$id}")],
                     ]);
                 }
 
@@ -236,8 +236,8 @@ trait CourseAdministration
             return;
         }
         $me = ($this->api)('getMe');
-        $this->send($user, "Ссылка для записи на курс:\nhttps://t.me/{$me['username']}?start=course_{$id}", [
-            [$this->button('← К курсу', "admin_course:{$id}")],
+        $this->send($user, $this->adminUi($user, 'course_share', ['url' => "https://t.me/{$me['username']}?start=course_{$id}"]), [
+            [$this->button($this->adminUi($user, 'btn_to_course'), "admin_course:{$id}")],
         ]);
     }
 
@@ -245,38 +245,41 @@ trait CourseAdministration
     {
         $this->saveSession($user, null);
         $buttons = [];
-        foreach ($this->botSettingLabels() as $name => $label) {
+        foreach ($this->botSettingLabels($user) as $name => $label) {
             $buttons[] = [$this->button($label, "welcome_setting:{$name}")];
         }
-        $buttons[] = [$this->button('⚙️ Кабинет автора', 'admin:0')];
-        $this->send($user, 'Настройки бота', $buttons);
+        $buttons[] = [$this->button($this->adminUi($user, 'btn_admin_cabinet'), 'admin:0')];
+        $this->send($user, $this->adminUi($user, 'bot_settings_title'), $buttons);
     }
 
-    private function botSettingLabels(): array
+    private function botSettingLabels(int $user): array
     {
         $labels = [];
         foreach (GoodmanLocale::NAMES as $locale => $name) {
-            $labels['welcome_'.$locale] = '👋 Приветствие · '.$name;
+            $labels['welcome_'.$locale] = $this->adminUi($user, 'setting_welcome', ['name' => $name]);
+        }
+        foreach (['default_language', 'ask_language', 'support', 'terms'] as $name) {
+            $labels[$name] = $this->adminUi($user, 'setting_'.$name);
         }
 
-        return $labels + self::SETTINGS;
+        return $labels;
     }
 
     private function beginSetting(int $user, string $name): void
     {
-        $labels = $this->botSettingLabels();
+        $labels = $this->botSettingLabels($user);
         if (! in_array($user, $this->admins, true) || ! isset($labels[$name])) {
             return;
         }
         $prompt = match ($name) {
-            'default_language' => 'Введите код языка: '.implode(', ', array_keys(GoodmanLocale::NAMES)).'.',
-            'ask_language' => 'Введите 1, чтобы спрашивать язык при первом запуске, или 0 для языка по умолчанию.',
-            'support' => 'Отправьте @username поддержки. Для удаления отправьте один дефис.',
-            'terms' => 'Отправьте HTTPS-ссылку на условия покупки. Для удаления отправьте один дефис.',
-            default => 'Отправьте приветствие текстом. Для удаления отправьте один дефис.',
+            'default_language' => $this->adminUi($user, 'setting_prompt_lang', ['codes' => implode(', ', array_keys(GoodmanLocale::NAMES))]),
+            'ask_language' => $this->adminUi($user, 'setting_prompt_ask_lang'),
+            'support' => $this->adminUi($user, 'setting_prompt_support'),
+            'terms' => $this->adminUi($user, 'setting_prompt_terms'),
+            default => $this->adminUi($user, 'setting_prompt_welcome'),
         };
         $this->saveSession($user, ['type' => 'setting', 'name' => $name]);
-        $this->send($user, $labels[$name]."\n".$prompt, [[$this->button('❌ Отмена', 'settings')]]);
+        $this->send($user, $labels[$name]."\n".$prompt, [[$this->button($this->adminUi($user, 'btn_cancel'), 'settings')]]);
     }
 
     private function settingInput(int $user, string $name, string $value): void
@@ -293,7 +296,7 @@ trait CourseAdministration
             default => mb_strlen($value) <= 4096,
         };
         if (! $valid) {
-            $this->send($user, 'Проверьте формат и попробуйте ещё раз.');
+            $this->send($user, $this->adminUi($user, 'setting_invalid'));
 
             return;
         }
@@ -321,7 +324,7 @@ trait CourseAdministration
 
             return;
         }
-        $this->prompt($user, ['type' => 'course', 'id' => $course['id'] ?? 0, 'step' => 'title'], 'Название курса, от 1 до 40 символов.');
+        $this->prompt($user, ['type' => 'course', 'id' => $course['id'] ?? 0, 'step' => 'title'], $this->adminUi($user, 'course_prompt_title'));
     }
 
     private function editLesson(int $user, int $id): void
@@ -341,7 +344,7 @@ trait CourseAdministration
         }
         $this->prompt($user, [
             'type' => 'lesson', 'id' => $lesson['id'] ?? 0, 'course' => $course, 'step' => 'title',
-        ], 'Название урока, от 1 до 40 символов.');
+        ], $this->adminUi($user, 'lesson_prompt_title'));
     }
 
     private function prompt(int $user, array $session, string $text): void
@@ -349,7 +352,7 @@ trait CourseAdministration
         $this->saveSession($user, $session);
         $course = $session['course'] ?? $session['id'];
         $action = $course ? "admin_course:{$course}" : 'admin:0';
-        $this->send($user, $text, [[$this->button('❌ Отмена', $action)]]);
+        $this->send($user, $text, [[$this->button($this->adminUi($user, 'btn_cancel'), $action)]]);
     }
 
     private function advance(int $user, array $session, array $values, string $next, string $text): void
@@ -438,14 +441,14 @@ trait CourseAdministration
         $isCourse = $session['type'] === 'course';
         if ($session['step'] === 'title') {
             if ($text === '' || mb_strlen($text) > 40 || str_contains($text, "\n")) {
-                $this->send($user, 'Введите название одной строкой, до 40 символов.');
+                $this->send($user, $this->adminUi($user, 'prompt_title_invalid'));
 
                 return;
             }
             if ($isCourse) {
-                $this->advance($user, $session, ['title' => $text], 'description', 'Отправьте описание курса, до 1500 символов.');
+                $this->advance($user, $session, ['title' => $text], 'description', $this->adminUi($user, 'course_prompt_desc'));
             } else {
-                $this->advance($user, $session, ['title' => $text], 'delay', 'Через сколько полных дней после записи откроется урок? Введите 0 для доступа сразу.');
+                $this->advance($user, $session, ['title' => $text], 'delay', $this->adminUi($user, 'lesson_prompt_delay'));
             }
 
             return;
@@ -458,32 +461,30 @@ trait CourseAdministration
         }
         if ($session['step'] === 'delay') {
             if (! ctype_digit($text) || (int) $text > 365) {
-                $this->send($user, 'Введите целое число от 0 до 365.');
+                $this->send($user, $this->adminUi($user, 'lesson_delay_invalid'));
 
                 return;
             }
             $course = $this->getCourse($session['course']);
             if ($course['days'] && (int) $text >= $course['days']) {
-                $this->send($user, "Урок должен открыться до конца доступа ({$course['days']} дн.). Введите меньшую задержку.");
+                $this->send($user, $this->adminUi($user, 'lesson_delay_over', ['days' => $course['days']]));
 
                 return;
             }
-            $this->advance($user, $session, ['delay' => (int) $text], 'content',
-                'Отправьте материал одним сообщением: текст, фото, видео, аудио, голосовое, видеосообщение, анимацию или документ.');
+            $this->advance($user, $session, ['delay' => (int) $text], 'content', $this->adminUi($user, 'lesson_prompt_content'));
 
             return;
         }
 
         $content ??= $this->lessonContent($message);
         if ($content === null) {
-            $this->send($user, 'Отправьте материал урока в одном из указанных форматов.');
+            $this->send($user, $this->adminUi($user, 'lesson_content_invalid'));
 
             return;
         }
         $course = $this->getCourse($session['course']);
         if ($course['days'] && $session['delay'] >= $course['days']) {
-            $this->advance($user, $session, [], 'delay',
-                'Срок доступа изменился. Введите задержку в днях, чтобы урок открылся до конца доступа.');
+            $this->advance($user, $session, [], 'delay', $this->adminUi($user, 'lesson_delay_changed'));
 
             return;
         }
@@ -503,36 +504,35 @@ trait CourseAdministration
     {
         if ($session['step'] === 'description') {
             if ($text === '' || mb_strlen($text) > 1500) {
-                $this->send($user, 'Введите непустое описание до 1500 символов.');
+                $this->send($user, $this->adminUi($user, 'course_desc_invalid'));
 
                 return;
             }
-            $this->advance($user, $session, ['description' => $text], 'price', 'Введите цену в Telegram Stars целым числом. Для бесплатного курса введите 0.');
+            $this->advance($user, $session, ['description' => $text], 'price', $this->adminUi($user, 'course_prompt_price'));
 
             return;
         }
         if ($session['step'] === 'price') {
             $price = filter_var($text, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 2147483647]]);
             if ($price === false) {
-                $this->send($user, 'Введите неотрицательное целое число.');
+                $this->send($user, $this->adminUi($user, 'course_price_invalid'));
 
                 return;
             }
-            $this->advance($user, $session, ['stars' => $price], 'days',
-                'На сколько дней выдавать доступ? Введите 0 для бессрочного доступа.');
+            $this->advance($user, $session, ['stars' => $price], 'days', $this->adminUi($user, 'course_prompt_days'));
 
             return;
         }
 
         if (! ctype_digit($text) || (int) $text > 3650) {
-            $this->send($user, 'Введите целое число от 0 до 3650.');
+            $this->send($user, $this->adminUi($user, 'course_days_invalid'));
 
             return;
         }
         $days = (int) $text;
         $id = $session['id'];
         if ($id && $days && $this->row('SELECT id FROM {{read:lessons}} WHERE course_id = ? AND delay_days >= ? LIMIT 1', [$id, $days])) {
-            $this->send($user, 'При таком сроке часть уроков не успеет открыться. Введите больший срок или 0.');
+            $this->send($user, $this->adminUi($user, 'course_days_too_short'));
 
             return;
         }

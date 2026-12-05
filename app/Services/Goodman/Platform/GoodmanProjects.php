@@ -62,8 +62,8 @@ final class GoodmanProjects
             $lang = GoodmanLocale::NAMES[$locale];
         }
         $hint = $lang !== null
-            ? "✅ Выбран язык интерфейса: {$lang}"
-            : '👋 Используйте меню ниже для управления проектами.';
+            ? $this->authorUi($user, 'lang_selected', ['name' => $lang])
+            : $this->authorUi($user, 'menu_hint');
         $this->sendSellerKeyboard($user, $hint);
         $this->list($user, 0);
     }
@@ -200,7 +200,7 @@ final class GoodmanProjects
             || preg_match('/^projects(?::([0-9]{1,6}))?$/D', $data, $list)) {
             $this->answer($callback);
             if ($command === '/start' || $command === '/projects') {
-                $this->sendSellerKeyboard($user, '👋 Используйте меню ниже для управления проектами.');
+                $this->sendSellerKeyboard($user, $this->authorUi($user, 'menu_hint'));
             }
             $this->list($user, (int) ($list[1] ?? 0));
 

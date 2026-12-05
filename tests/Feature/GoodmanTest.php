@@ -103,8 +103,10 @@ final class GoodmanTest extends TestCase
         $this->assertContains('🇷🇺 Русский', array_column(array_merge(...$keyboard), 'text'));
         $this->assertCount(11, GoodmanLocale::NAMES);
         $keys = array_keys(require lang_path('ru/goodman.php'));
+        $adminKeys = array_keys(require lang_path('ru/goodman_admin.php'));
         foreach (array_keys(GoodmanLocale::NAMES) as $index => $locale) {
             $this->assertSame($keys, array_keys(require lang_path($locale.'/goodman.php')));
+            $this->assertSame($adminKeys, array_keys(require lang_path($locale.'/goodman_admin.php')));
             $user = 50 + $index;
             $push($this->telegramCallback($user, 'set_language:'.$locale, $user * 10));
             $push($this->telegramCallback($user, 'buy:1', $user * 10 + 1));
@@ -1052,11 +1054,12 @@ final class GoodmanTest extends TestCase
         $push($this->telegramCallback(42, 'acc_api_revoke', 12));
         $this->getJson('/api/goodman/stores/999/courses', ['Authorization' => 'Bearer '.$token])->assertUnauthorized();
 
-        $push($this->message(42, '📚 Обучение', 13));
+        $push($this->message(42, '📚 ការបណ្តុះបណ្តាល', 13));
         Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
-            && $request['chat_id'] === 42 && str_contains($request['text'], '📚 Обучение'));
+            && $request['chat_id'] === 42
+            && str_contains($request['text'], GoodmanLocale::adminText('km', 'training_title')));
 
-        $push($this->message(42, '🤝 Поддержка', 14));
+        $push($this->message(42, '🤝 ជំនួយ', 14));
         $push($this->telegramCallback(42, 'support_write:0', 15));
         $push($this->message(42, 'Нужна помощь по подключению', 16));
         $this->assertDatabaseHas('goodman_support_messages', ['store_id' => 0, 'sender_id' => 42, 'body' => 'Нужна помощь по подключению']);
@@ -1235,6 +1238,84 @@ final class GoodmanTest extends TestCase
             ->last()[0]['reply_markup']['inline_keyboard'];
         $this->assertSame(['language', 'admin:0'], array_column($homeInline[2], 'callback_data'));
         $this->assertSame(['projects', 'announcements'], array_column($homeInline[3], 'callback_data'));
+    }
+
+    public function test_seller_interface_language_switches_menus_and_bot_admin_screens(): void
+    {
+        config(['goodman.webhook_url' => 'https://goodman.test/api/goodman/telegram']);
+        Http::swap(new Factory);
+        Http::fake([
+            'api.telegram.org/bot995:*/getMe' => Http::response(['ok' => true, 'result' => ['id' => 995, 'username' => 'intl_seller_bot']]),
+            'api.telegram.org/*/getWebhookInfo' => Http::response(['ok' => true, 'result' => ['url' => '']]),
+            'api.telegram.org/*' => Http::response(['ok' => true, 'result' => true]),
+        ]);
+        $headers = ['X-Telegram-Bot-Api-Secret-Token' => config('goodman.webhook_secret')];
+        $push = fn (array $update) => $this->postJson('/api/goodman/telegram', $update, $headers)->assertNoContent();
+        $lastFor = fn (int $chatId) => Http::recorded(
+            fn ($request) => str_ends_with($request->url(), '/sendMessage') && $request['chat_id'] === $chatId,
+        )->last()[0];
+
+        $push($this->message(301, '/start', 1));
+        $push($this->telegramCallback(301, 'set_language:en', 2));
+        $this->assertDatabaseHas('goodman_platform_authors', ['user_id' => 301, 'lang' => 'en']);
+
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
+            && $request['chat_id'] === 301
+            && ($request['reply_markup']['keyboard'][0][0]['text'] ?? null) === '🗂️ My projects'
+            && ($request['reply_markup']['keyboard'][0][1]['text'] ?? null) === '📚 Training'
+            && ($request['reply_markup']['keyboard'][1][0]['text'] ?? null) === '👤 My account'
+            && ($request['reply_markup']['keyboard'][1][1]['text'] ?? null) === '🤝 Support');
+
+        $projectsScreen = $lastFor(301);
+        $this->assertStringContainsString('🗂 Projects', $projectsScreen['text']);
+        $this->assertSame('🆕 Add', $projectsScreen['reply_markup']['inline_keyboard'][0][0]['text'] ?? null);
+
+        $push($this->message(301, '👤 My account', 3));
+        $accountScreen = $lastFor(301);
+        $this->assertStringContainsString('👤 My account', $accountScreen['text']);
+        $this->assertStringContainsString('Language (interface): 🇬🇧 English', $accountScreen['text']);
+        $this->assertSame(['🌐 Language', '🌐 Time zone'], array_column($accountScreen['reply_markup']['inline_keyboard'][0], 'text'));
+
+        $push($this->telegramCallback(301, 'connect_project', 4));
+        $this->assertStringContainsString('@BotFather', $lastFor(301)['text']);
+        $push($this->message(301, '995:intl_seller_bot_token', 5));
+        $connectedScreen = $lastFor(301);
+        $this->assertSame('Bot @intl_seller_bot connected.', $connectedScreen['text']);
+        $this->assertSame('⚙️ Manage bot', $connectedScreen['reply_markup']['inline_keyboard'][0][0]['text'] ?? null);
+
+        $push($this->telegramCallback(301, 'p995|admin:0', 6));
+        $cabinet = $lastFor(301);
+        $this->assertSame('Creator studio', $cabinet['text']);
+        $this->assertSame(['🤖 Chat-bot', '💳 Payment systems'], array_column($cabinet['reply_markup']['inline_keyboard'][1], 'text'));
+
+        $push($this->telegramCallback(301, 'p995|cb_menu', 7));
+        $this->assertStringContainsString('Manage bots, messages, traffic, protection, and monetization.', $lastFor(301)['text']);
+
+        $push($this->telegramCallback(301, 'p995|cb_lang_set:es', 8));
+        $sellingLangScreen = $lastFor(301);
+        $this->assertStringContainsString('🌐 Course selling language', $sellingLangScreen['text']);
+        $this->assertStringContainsString('🇪🇸 Español (es)', $sellingLangScreen['text']);
+
+        $push($this->telegramCallback(301, 'p995|ext_cfg', 9));
+        $this->assertStringContainsString('Payment systems', $lastFor(301)['text']);
+
+        $push($this->telegramCallback(301, 'p995|cb_msgs:menu', 10));
+        $this->assertStringContainsString('✉️ Bot messages', $lastFor(301)['text']);
+
+        $push($this->telegramCallback(301, 'p995|new_course', 11));
+        $this->assertSame('Course title, 1 to 40 characters.', $lastFor(301)['text']);
+
+        $push($this->telegramCallback(301, 'acc_lang_set:km', 12));
+        $this->assertDatabaseHas('goodman_platform_authors', ['user_id' => 301, 'lang' => 'km']);
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
+            && $request['chat_id'] === 301
+            && ($request['reply_markup']['keyboard'][0][0]['text'] ?? null) === '🗂️ គម្រោងរបស់ខ្ញុំ');
+
+        $push($this->message(301, '👤 គណនីរបស់ខ្ញុំ', 13));
+        $this->assertStringContainsString('👤 គណនីរបស់ខ្ញុំ', $lastFor(301)['text']);
+
+        $push($this->telegramCallback(301, 'p995|admin:0', 14));
+        $this->assertSame(GoodmanLocale::adminText('km', 'admin_cabinet_title'), $lastFor(301)['text']);
     }
 
     private function enableServiceNotifications(): void

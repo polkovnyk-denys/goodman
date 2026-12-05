@@ -39,6 +39,11 @@ final class GoodmanLocale
         return Lang::get('goodman.'.$key, $replace, $locale);
     }
 
+    public static function adminText(string $locale, string $key, array $replace = []): string
+    {
+        return Lang::get('goodman_admin.'.$key, $replace, $locale);
+    }
+
     public static function duration(string $locale, int $days): string
     {
         return $days === 0

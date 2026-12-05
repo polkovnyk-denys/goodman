@@ -121,8 +121,8 @@ trait ManagesProjects
         $this->query('DELETE FROM goodman_announcement_drafts WHERE author_id = ?', [$user]);
         $buttons = [];
         if (! $this->enabled()) {
-            $this->send($user, 'Чтобы подключать ботов, настройте GOODMAN_WEBHOOK_URL и GOODMAN_PROJECT_KEY на сервере.', [
-                [['text' => '🏠 Главная', 'callback_data' => 'menu']],
+            $this->send($user, $this->authorUi($user, 'projects_need_config'), [
+                [['text' => $this->authorUi($user, 'btn_home'), 'callback_data' => 'menu']],
             ]);
 
             return;
@@ -139,23 +139,23 @@ trait ManagesProjects
         foreach (array_slice($projects, 0, GoodmanConfig::PAGE) as $project) {
             $buttons[] = [['text' => "🤖 @{$project['username']}", 'callback_data' => "p{$project['id']}|admin:0"]];
         }
-        $buttons[] = [['text' => '🆕 Добавить', 'callback_data' => 'connect_project']];
+        $buttons[] = [['text' => $this->authorUi($user, 'btn_add'), 'callback_data' => 'connect_project']];
 
         $navigation = [];
         if ($page > 0) {
-            $navigation[] = ['text' => '← Назад', 'callback_data' => 'projects:'.($page - 1)];
+            $navigation[] = ['text' => $this->authorUi($user, 'btn_back'), 'callback_data' => 'projects:'.($page - 1)];
         }
         if (count($projects) === $limit) {
-            $navigation[] = ['text' => 'Дальше →', 'callback_data' => 'projects:'.($page + 1)];
+            $navigation[] = ['text' => $this->authorUi($user, 'btn_next'), 'callback_data' => 'projects:'.($page + 1)];
         }
         if ($navigation) {
             $buttons[] = $navigation;
         }
         if ($this->platformAdmin($user)) {
-            $buttons[] = [['text' => '📢 Объявления авторам', 'callback_data' => 'announcements']];
-            $buttons[] = [['text' => '🏠 Главная', 'callback_data' => 'menu']];
+            $buttons[] = [['text' => $this->authorUi($user, 'btn_announcements'), 'callback_data' => 'announcements']];
+            $buttons[] = [['text' => $this->authorUi($user, 'btn_home'), 'callback_data' => 'menu']];
         }
-        $this->send($user, "🗂 Проекты\n\nЗдесь можно управлять проектами.\n\nℹ️ Завершив создание и настройку проекта, вы сможете воспользоваться функциями и возможностями Goodman.", $buttons);
+        $this->send($user, $this->authorUi($user, 'projects_screen'), $buttons);
     }
 
     private function begin(int $user): void
@@ -167,30 +167,30 @@ trait ManagesProjects
         }
         $this->query('DELETE FROM goodman_announcement_drafts WHERE author_id = ?', [$user]);
         $this->select($user, 0);
-        $this->send($user, 'Отправьте токен своего бота из @BotFather в этот личный чат. После получения я удалю сообщение с токеном.', [
-            [['text' => '❌ Отмена', 'callback_data' => 'projects']],
+        $this->send($user, $this->authorUi($user, 'connect_prompt'), [
+            [['text' => $this->authorUi($user, 'btn_cancel'), 'callback_data' => 'projects']],
         ]);
     }
 
     private function attach(int $user, array $message): void
     {
         $token = trim($message['text'] ?? '');
-        $back = [[['text' => '← К проектам', 'callback_data' => 'projects']]];
+        $back = [[['text' => $this->authorUi($user, 'btn_to_projects'), 'callback_data' => 'projects']]];
 
         if (! preg_match('/^([0-9]{1,18}):[A-Za-z0-9_-]{20,}$/D', $token, $matches)) {
-            $this->send($user, 'Отправьте токен из @BotFather.', $back);
+            $this->send($user, $this->authorUi($user, 'connect_invalid_token'), $back);
 
             return;
         }
         try {
             ($this->controller)('deleteMessage', ['chat_id' => $user, 'message_id' => $message['message_id']]);
         } catch (TelegramError $exception) {
-            $this->send($user, 'Не удалось удалить сообщение. Удалите его из чата и обновите токен в @BotFather.', $back);
+            $this->send($user, $this->authorUi($user, 'connect_delete_failed'), $back);
 
             return;
         }
         if ($matches[1] === explode(':', $this->controllerToken, 2)[0]) {
-            $this->send($user, 'Этот бот уже используется как управляющий.', $back);
+            $this->send($user, $this->authorUi($user, 'connect_is_controller'), $back);
 
             return;
         }
@@ -202,7 +202,7 @@ trait ManagesProjects
             $username = $identity['username'];
             $project = $this->query('SELECT * FROM goodman_projects WHERE id = ?', [$id])->fetch();
             if ($project && ! $this->mayManage($user, $id)) {
-                $this->send($user, 'Этот бот уже подключён к другому автору.', $back);
+                $this->send($user, $this->authorUi($user, 'connect_other_owner'), $back);
 
                 return;
             }
@@ -212,7 +212,7 @@ trait ManagesProjects
 
             $existing = $api('getWebhookInfo')['url'] ?? '';
             if ($existing !== '' && $existing !== $url) {
-                $this->send($user, 'У бота уже есть вебхук. Отключите его в прежнем сервисе перед подключением.', $back);
+                $this->send($user, $this->authorUi($user, 'connect_has_webhook'), $back);
 
                 return;
             }
@@ -232,14 +232,15 @@ trait ManagesProjects
             $api('setWebhook', ['url' => $url, 'secret_token' => $secret, 'allowed_updates' => GoodmanConfig::UPDATES, 'max_connections' => 1]);
             $this->query('UPDATE goodman_projects SET enabled = 1 WHERE id = ?', [$id]);
             $this->select($user, null);
-            $this->send($user, "Бот @{$username} подключён.", [
-                [['text' => '⚙️ Управлять ботом', 'callback_data' => "p{$id}|admin:0"]],
+            $this->send($user, $this->authorUi($user, 'connect_success', ['username' => $username]), [
+                [['text' => $this->authorUi($user, 'btn_manage_bot'), 'callback_data' => "p{$id}|admin:0"]],
                 ...$back,
             ]);
         } catch (TelegramError $exception) {
-            $this->send($user, $exception->getCode() === 401 || $exception->getCode() === 404
-                ? 'Telegram не принял токен. Проверьте его в @BotFather.'
-                : 'Не удалось подключить бота. Проверьте настройки вебхука и повторите попытку.', $back);
+            $this->send($user, $this->authorUi(
+                $user,
+                $exception->getCode() === 401 || $exception->getCode() === 404 ? 'connect_bad_token' : 'connect_failed',
+            ), $back);
         }
     }
 
@@ -247,9 +248,9 @@ trait ManagesProjects
     {
         $id = (int) $project['id'];
         if (! $confirmed) {
-            $this->send($user, "@{$project['username']} перестанет обслуживать учеников через Goodman. Курсы и настройки сохранятся для повторного подключения.", [
-                [['text' => '⚠️ Подтвердить отключение', 'callback_data' => "p{$id}|disconnect_confirm"]],
-                [['text' => '❌ Отмена', 'callback_data' => "p{$id}|admin:0"]],
+            $this->send($user, $this->authorUi($user, 'disconnect_confirm_text', ['username' => $project['username']]), [
+                [['text' => $this->authorUi($user, 'btn_confirm_disconnect'), 'callback_data' => "p{$id}|disconnect_confirm"]],
+                [['text' => $this->authorUi($user, 'btn_cancel'), 'callback_data' => "p{$id}|admin:0"]],
             ]);
 
             return;
@@ -262,8 +263,8 @@ trait ManagesProjects
         }
         $this->query('UPDATE goodman_projects SET enabled = 0 WHERE id = ?', [$id]);
         $this->query('DELETE FROM goodman_selections WHERE project_id = ?', [$id]);
-        $this->send($user, "Бот @{$project['username']} отключён.", [
-            [['text' => '← К проектам', 'callback_data' => 'projects']],
+        $this->send($user, $this->authorUi($user, 'disconnect_done', ['username' => $project['username']]), [
+            [['text' => $this->authorUi($user, 'btn_to_projects'), 'callback_data' => 'projects']],
         ]);
     }
 
@@ -281,25 +282,22 @@ trait ManagesProjects
 
     private function registerAuthor(int $admin, string $args, bool $assign): void
     {
+        $back = [[['text' => $this->authorUi($admin, 'btn_to_projects'), 'callback_data' => 'projects']]];
         if ($assign && ! preg_match('/^@([A-Za-z0-9_]{4,32})\s+([1-9][0-9]{0,17})$/D', $args, $match)) {
-            $this->send($admin, 'Укажите @username подключённого бота и Telegram ID автора: /assign_author @имя_бота ID', [
-                [['text' => '← К проектам', 'callback_data' => 'projects']],
-            ]);
+            $this->send($admin, $this->authorUi($admin, 'assign_author_usage'), $back);
 
             return;
         }
         $id = $assign ? $match[2] : $args;
         if (! preg_match('/^[1-9][0-9]{0,17}$/D', $id)) {
-            $this->send($admin, 'Укажите Telegram ID автора: /add_author ID. Автор может узнать свой ID командой /id.', [
-                [['text' => '← К проектам', 'callback_data' => 'projects']],
-            ]);
+            $this->send($admin, $this->authorUi($admin, 'add_author_usage'), $back);
 
             return;
         }
 
         $project = $assign ? $this->query('SELECT id FROM goodman_projects WHERE LOWER(username) = LOWER(?)', [$match[1]])->fetchColumn() : false;
         if ($assign && $project === false) {
-            $this->send($admin, 'Проект с таким именем бота не найден.', [[['text' => '← К проектам', 'callback_data' => 'projects']]]);
+            $this->send($admin, $this->authorUi($admin, 'project_not_found'), $back);
 
             return;
         }
@@ -313,9 +311,9 @@ trait ManagesProjects
                 $this->query('DELETE FROM goodman_selections WHERE project_id = ? AND user_id <> ?', [(int) $project, (int) $id]);
             }
         });
-        $this->send($admin, "Автор {$id} добавлен. Для входа и получения объявлений ему нужно открыть этот бот и отправить /projects.", [
-            [['text' => '← К проектам', 'callback_data' => 'projects']],
-            [['text' => '📢 Объявления авторам', 'callback_data' => 'announcements']],
+        $this->send($admin, $this->authorUi($admin, 'author_added', ['id' => $id]), [
+            ...$back,
+            [['text' => $this->authorUi($admin, 'btn_announcements'), 'callback_data' => 'announcements']],
         ]);
     }
 

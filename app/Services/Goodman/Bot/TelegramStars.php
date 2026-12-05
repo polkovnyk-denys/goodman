@@ -401,12 +401,12 @@ trait TelegramStars
         )->fetchAll();
         $buttons = [];
         foreach (array_slice($payments, 0, GoodmanConfig::PAGE) as $payment) {
-            $status = $payment['refunded_at'] ? 'возврат' : "{$payment['stars']} ⭐";
+            $status = $payment['refunded_at'] ? $this->adminUi($user, 'sales_refunded_tag') : "{$payment['stars']} ⭐";
             $buttons[] = [$this->button("#{$payment['id']} · {$payment['user_id']} · {$status}", "refund_info:{$payment['id']}")];
         }
-        $text = "Поступило {$totals['stars']} ⭐ за {$totals['count']} оплат.";
+        $text = $this->adminUi($user, 'sales_totals', ['stars' => $totals['stars'], 'count' => $totals['count']]);
         $this->send($user, $text,
-            $this->pages($user, $buttons, "sales:{$id}.", $page, count($payments) === $limit, [$this->button('← К курсу', "admin_course:{$id}")]));
+            $this->pages($user, $buttons, "sales:{$id}.", $page, count($payments) === $limit, [$this->button($this->adminUi($user, 'btn_to_course'), "admin_course:{$id}")], true));
     }
 
     private function refund(int $user, int $id, bool $confirmed): void
@@ -418,15 +418,15 @@ trait TelegramStars
         if (! $payment) {
             return;
         }
-        $buttons = [[$this->button('← К платежам', "sales:{$payment['course_id']}.0")]];
+        $buttons = [[$this->button($this->adminUi($user, 'btn_to_payments'), "sales:{$payment['course_id']}.0")]];
         if ($payment['refunded_at']) {
-            $this->send($user, "Платёж #{$id} уже возвращён.", $buttons);
+            $this->send($user, $this->adminUi($user, 'refund_already', ['id' => $id]), $buttons);
 
             return;
         }
         if (! $confirmed) {
-            array_unshift($buttons, [$this->button("↩️ Подтвердить возврат {$payment['stars']} ⭐", "refund_confirm:{$id}")]);
-            $this->send($user, "Вернуть платёж #{$id} ученику {$payment['user_id']} и отозвать доступ по этой оплате?", $buttons);
+            array_unshift($buttons, [$this->button($this->adminUi($user, 'btn_confirm_refund', ['stars' => $payment['stars']]), "refund_confirm:{$id}")]);
+            $this->send($user, $this->adminUi($user, 'refund_confirm_prompt', ['id' => $id, 'user' => $payment['user_id']]), $buttons);
 
             return;
         }
@@ -441,12 +441,12 @@ trait TelegramStars
             }
             if (! str_contains($exception->getMessage(), 'CHARGE_ALREADY_REFUNDED')) {
                 error_log($exception->getMessage());
-                $this->send($user, "Telegram отклонил возврат платежа #{$id}.", $buttons);
+                $this->send($user, $this->adminUi($user, 'refund_declined', ['id' => $id]), $buttons);
 
                 return;
             }
         }
         $this->transaction(fn () => $this->revokePayment($payment, time()));
-        $this->send($user, "Платёж #{$id} возвращён.", $buttons);
+        $this->send($user, $this->adminUi($user, 'refund_done', ['id' => $id]), $buttons);
     }
 }

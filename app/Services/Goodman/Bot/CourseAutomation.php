@@ -11,19 +11,9 @@ use PDO;
 
 trait CourseAutomation
 {
-    private const ACTIONS = [
-        'message' => '✉️ Сообщение', 'link' => '🔗 Кнопка со ссылкой', 'course' => '🎓 Кнопка курса',
-        'tag' => '🏷 Присвоить тег', 'invite' => '👥 Пригласить в канал или группу',
-        'form' => '🪪 Запустить форму / опрос',
-    ];
+    private const ACTION_KEYS = ['message', 'link', 'course', 'tag', 'invite', 'form'];
 
-    private const EVENTS = [
-        'start' => '👋 Первый /start',
-        'enroll' => '✨ Бесплатная запись',
-        'purchase' => '💳 Успешная оплата',
-        'refund' => '↩️ Возврат',
-        'expired' => '⏳ Окончание доступа',
-    ];
+    private const EVENT_KEYS = ['start', 'enroll', 'purchase', 'refund', 'expired'];
 
     private function automations(int $user, int $course, int $page): void
     {
@@ -33,14 +23,14 @@ trait CourseAutomation
             "SELECT * FROM {{read:automation_rules}} WHERE course_id = ? AND event <> 'broadcast' ORDER BY id DESC LIMIT ? OFFSET ?",
             [$course, $limit, $page * GoodmanConfig::PAGE],
         )->fetchAll();
-        $buttons = [[$this->button('➕ Добавить действие', "new_rule:{$course}")]];
+        $buttons = [[$this->button($this->adminUi($user, 'btn_add_rule'), "new_rule:{$course}")]];
         foreach (array_slice($rules, 0, GoodmanConfig::PAGE) as $rule) {
             $status = $rule['enabled'] ? '●' : '○';
-            $buttons[] = [$this->button($status.' '.self::EVENTS[$rule['event']].' · '.self::ACTIONS[$rule['kind']], "rule_info:{$rule['id']}")];
+            $buttons[] = [$this->button($status.' '.$this->adminUi($user, 'event_'.$rule['event']).' · '.$this->adminUi($user, 'action_'.$rule['kind']), "rule_info:{$rule['id']}")];
         }
-        $back = $course ? $this->button('← К курсу', "admin_course:{$course}") : $this->button('⚙️ Кабинет автора', 'admin:0');
-        $this->send($user, $course ? 'Действия курса' : 'Действия для всего бота', $this->pages(
-            $user, $buttons, "automation:{$course}.", $page, count($rules) === $limit, [$back],
+        $back = $course ? $this->button($this->adminUi($user, 'btn_to_course'), "admin_course:{$course}") : $this->button($this->adminUi($user, 'btn_admin_cabinet'), 'admin:0');
+        $this->send($user, $this->adminUi($user, $course ? 'auto_course_title' : 'auto_bot_title'), $this->pages(
+            $user, $buttons, "automation:{$course}.", $page, count($rules) === $limit, [$back], true,
         ));
     }
 
@@ -51,13 +41,13 @@ trait CourseAutomation
         }
         $this->saveSession($user, ['type' => 'rule', 'step' => 'event', 'course' => $course]);
         $buttons = [];
-        foreach (self::EVENTS as $event => $label) {
+        foreach (self::EVENT_KEYS as $event) {
             if ($event !== 'start' || $course === 0) {
-                $buttons[] = [$this->button($label, "rule_event:{$event}")];
+                $buttons[] = [$this->button($this->adminUi($user, 'event_'.$event), "rule_event:{$event}")];
             }
         }
-        $buttons[] = [$this->button('❌ Отмена', "automation:{$course}.0")];
-        $this->send($user, 'При каком событии запустить действие?', $buttons);
+        $buttons[] = [$this->button($this->adminUi($user, 'btn_cancel'), "automation:{$course}.0")];
+        $this->send($user, $this->adminUi($user, 'auto_event_prompt'), $buttons);
     }
 
     private function ruleSession(int $user, string $step): ?array
@@ -74,29 +64,25 @@ trait CourseAutomation
     private function beginRule(int $user, string $event): void
     {
         $session = $this->ruleSession($user, 'event');
-        if (! $session || ! isset(self::EVENTS[$event]) || ($event === 'start' && $session['course'])) {
+        if (! $session || ! in_array($event, self::EVENT_KEYS, true) || ($event === 'start' && $session['course'])) {
             return;
         }
         $this->saveSession($user, [...$session, 'step' => 'delay', 'event' => $event]);
-        $this->send($user, 'Введите задержку после события в минутах. 0 — в ближайший запуск планировщика, 1440 — через сутки.', [
-            [$this->button('❌ Отмена', "automation:{$session['course']}.0")],
+        $this->send($user, $this->adminUi($user, 'auto_delay_prompt'), [
+            [$this->button($this->adminUi($user, 'btn_cancel'), "automation:{$session['course']}.0")],
         ]);
     }
 
     private function ruleChoice(int $user, string $value): void
     {
-        if (($session = $this->ruleSession($user, 'kind')) && isset(self::ACTIONS[$value])) {
+        if (($session = $this->ruleSession($user, 'kind')) && in_array($value, self::ACTION_KEYS, true)) {
             if ($value === 'invite' && ! in_array($session['event'], ['purchase', 'enroll'], true)) {
                 return;
             }
-            $prompt = match ($value) {
-                'link' => 'Отправьте HTTPS-ссылку первой строкой. На следующих строках можно добавить текст.',
-                'course' => 'Отправьте числовой ID курса. Он указан в его настройках.',
-                'form' => 'Отправьте числовой ID формы из раздела «Чат-бот» → «Формы».',
-                'tag' => 'Отправьте название тега, например «покупатель».',
-                'invite' => 'Отправьте числовой ID канала или группы, либо @username. Добавьте бота проекта администратором с правами приглашать и исключать пользователей.',
-                default => 'Отправьте текст сообщения.',
-            };
+            $prompt = $this->adminUi($user, match ($value) {
+                'link', 'course', 'form', 'tag', 'invite' => 'auto_val_'.$value,
+                default => 'auto_val_message',
+            });
             $this->saveSession($user, [...$session, 'step' => 'value', 'kind' => $value]);
             $this->send($user, $prompt);
 
@@ -118,23 +104,23 @@ trait CourseAutomation
     {
         if ($session['step'] === 'delay') {
             if (! ctype_digit($text) || (int) $text > 525600) {
-                $this->send($user, 'Введите число от 0 до 525600 минут.');
+                $this->send($user, $this->adminUi($user, 'auto_delay_invalid'));
 
                 return;
             }
             $this->saveSession($user, [...$session, 'step' => 'kind', 'delay' => (int) $text]);
             $buttons = [];
-            foreach (self::ACTIONS as $action => $label) {
+            foreach (self::ACTION_KEYS as $action) {
                 if ($action !== 'invite' || in_array($session['event'], ['purchase', 'enroll'], true)) {
-                    $buttons[] = [$this->button($label, "rule_step:{$action}")];
+                    $buttons[] = [$this->button($this->adminUi($user, 'action_'.$action), "rule_step:{$action}")];
                 }
             }
-            $this->send($user, 'Что сделать?', $buttons);
+            $this->send($user, $this->adminUi($user, 'auto_kind_prompt'), $buttons);
 
             return;
         }
         if ($session['step'] !== 'value') {
-            $this->send($user, 'Выберите вариант кнопкой под последним сообщением.');
+            $this->send($user, $this->adminUi($user, 'auto_pick_btn'));
 
             return;
         }
@@ -150,15 +136,15 @@ trait CourseAutomation
             default => mb_strlen($text) <= 4096,
         };
         if (! $valid) {
-            $this->send($user, 'Проверьте значение, формат и права бота. Затем попробуйте ещё раз.');
+            $this->send($user, $this->adminUi($user, 'auto_val_invalid'));
 
             return;
         }
         $this->saveSession($user, [...$session, 'step' => 'locale', 'value' => $text]);
-        $this->send($user, 'Для пользователей на каком языке выполнить действие?', [
-            [$this->button('🌐 Все', 'rule_step:*')],
+        $this->send($user, $this->adminUi($user, 'auto_lang_prompt'), [
+            [$this->button($this->adminUi($user, 'btn_all_langs'), 'rule_step:*')],
             ...$this->languageButtons('rule_step:'),
-            [$this->button('❌ Отмена', "automation:{$session['course']}.0")],
+            [$this->button($this->adminUi($user, 'btn_cancel'), "automation:{$session['course']}.0")],
         ]);
     }
 
@@ -168,13 +154,16 @@ trait CourseAutomation
         if (! $rule) {
             return;
         }
-        $event = self::EVENTS[$rule['event']];
-        $action = self::ACTIONS[$rule['kind']];
-        $value = mb_strimwidth($rule['value'], 0, 1500, '…');
-        $locale = $rule['locale'] === '*' ? 'все' : $rule['locale'];
-        $this->send($user, "{$event}\n{$action} · через {$rule['delay_minutes']} мин.\nЯзык — {$locale}\n\n{$value}", [
-            [$rule['enabled'] ? $this->button('🔴 Выключить', "rule_off:{$id}") : $this->button('🟢 Включить', "rule_on:{$id}")],
-            [$this->button('← К действиям', "automation:{$rule['course_id']}.0")],
+        $text = $this->adminUi($user, 'rule_card', [
+            'event' => $this->adminUi($user, 'event_'.$rule['event']),
+            'action' => $this->adminUi($user, 'action_'.$rule['kind']),
+            'delay' => $rule['delay_minutes'],
+            'locale' => $rule['locale'] === '*' ? $this->adminUi($user, 'auto_lang_all') : $rule['locale'],
+            'value' => mb_strimwidth($rule['value'], 0, 1500, '…'),
+        ]);
+        $this->send($user, $text, [
+            [$rule['enabled'] ? $this->button($this->adminUi($user, 'btn_disable'), "rule_off:{$id}") : $this->button($this->adminUi($user, 'btn_enable'), "rule_on:{$id}")],
+            [$this->button($this->adminUi($user, 'btn_to_rules'), "automation:{$rule['course_id']}.0")],
         ]);
     }
 
@@ -193,15 +182,15 @@ trait CourseAutomation
             [$limit, $page * GoodmanConfig::PAGE],
         )->fetchAll();
         $buttons = [
-            [$this->button('👥 Всем', 'broadcast_scope:all'), $this->button('🌐 По языку', 'broadcast_scope:lang')],
-            [$this->button('🏷 По тегу', 'broadcast_scope:tag'), $this->button('🎓 Ученикам курса', 'broadcast_scope:course')],
+            [$this->button($this->adminUi($user, 'btn_bc_all'), 'broadcast_scope:all'), $this->button($this->adminUi($user, 'btn_bc_lang'), 'broadcast_scope:lang')],
+            [$this->button($this->adminUi($user, 'btn_bc_tag'), 'broadcast_scope:tag'), $this->button($this->adminUi($user, 'btn_bc_course'), 'broadcast_scope:course')],
         ];
         foreach (array_slice($rules, 0, GoodmanConfig::PAGE) as $rule) {
             $title = mb_strimwidth(preg_replace('/\s+/', ' ', $rule['value']), 0, 35, '…');
             $buttons[] = [$this->button("#{$rule['id']} · {$title}", "broadcast_info:{$rule['id']}")];
         }
-        $this->send($user, 'Рассылки. Выберите аудиторию или откройте историю отправок.',
-            $this->pages($user, $buttons, 'broadcast:', $page, count($rules) === $limit, [$this->button('⚙️ Кабинет автора', 'admin:0')]));
+        $this->send($user, $this->adminUi($user, 'bc_intro'),
+            $this->pages($user, $buttons, 'broadcast:', $page, count($rules) === $limit, [$this->button($this->adminUi($user, 'btn_admin_cabinet'), 'admin:0')], true));
     }
 
     private function beginBroadcast(int $user, string $scope): void
@@ -212,12 +201,12 @@ trait CourseAutomation
         $step = $scope === 'all' ? 'text' : 'filter';
         $this->saveSession($user, ['type' => 'broadcast', 'scope' => $scope, 'step' => $step, 'filter' => '']);
         $prompt = match ($scope) {
-            'lang' => 'Введите код языка: '.implode(', ', array_keys(GoodmanLocale::NAMES)).'.',
-            'tag' => 'Введите тег получателей.',
-            'course' => 'Введите числовой ID курса. Рассылка пойдёт ученикам с активным доступом.',
-            default => 'Отправьте текст рассылки.',
+            'lang' => $this->adminUi($user, 'bc_prompt_lang', ['codes' => implode(', ', array_keys(GoodmanLocale::NAMES))]),
+            'tag' => $this->adminUi($user, 'bc_prompt_tag'),
+            'course' => $this->adminUi($user, 'bc_prompt_course'),
+            default => $this->adminUi($user, 'bc_prompt_text'),
         };
-        $this->send($user, $prompt, [[$this->button('❌ Отмена', 'broadcast:0')]]);
+        $this->send($user, $prompt, [[$this->button($this->adminUi($user, 'btn_cancel'), 'broadcast:0')]]);
     }
 
     private function broadcastInput(int $user, array $session, string $text): void
@@ -229,22 +218,22 @@ trait CourseAutomation
                 default => $text !== '' && mb_strlen($text) <= 64,
             };
             if (! $valid) {
-                $this->send($user, 'Проверьте фильтр получателей и попробуйте ещё раз.');
+                $this->send($user, $this->adminUi($user, 'bc_filter_invalid'));
 
                 return;
             }
             $this->saveSession($user, [...$session, 'step' => 'text', 'filter' => $text]);
-            $this->send($user, 'Отправьте текст рассылки.', [[$this->button('❌ Отмена', 'broadcast:0')]]);
+            $this->send($user, $this->adminUi($user, 'bc_prompt_text'), [[$this->button($this->adminUi($user, 'btn_cancel'), 'broadcast:0')]]);
 
             return;
         }
         if ($session['step'] !== 'text') {
-            $this->send($user, 'Подтвердите или отмените рассылку кнопкой.');
+            $this->send($user, $this->adminUi($user, 'bc_confirm_btn'));
 
             return;
         }
         if ($text === '' || mb_strlen($text) > 4096) {
-            $this->send($user, 'Отправьте непустой текст до 4096 символов.');
+            $this->send($user, $this->adminUi($user, 'bc_text_invalid'));
 
             return;
         }
@@ -253,9 +242,9 @@ trait CourseAutomation
         $nonce = bin2hex(random_bytes(8));
         $this->saveSession($user, [...$session, 'step' => 'confirm', 'value' => $text, 'nonce' => $nonce]);
         $preview = mb_strimwidth($text, 0, 2400, '…');
-        $this->send($user, "Получателей сейчас — {$count}.\n\n{$preview}", [
-            [$this->button('📤 Поставить в очередь', "broadcast_send:{$nonce}")],
-            [$this->button('❌ Отмена', 'broadcast:0')],
+        $this->send($user, $this->adminUi($user, 'bc_preview', ['count' => $count, 'preview' => $preview]), [
+            [$this->button($this->adminUi($user, 'btn_bc_enqueue'), "broadcast_send:{$nonce}")],
+            [$this->button($this->adminUi($user, 'btn_cancel'), 'broadcast:0')],
         ]);
     }
 
@@ -311,13 +300,18 @@ trait CourseAutomation
         }
         $counts = $this->query('SELECT state, COUNT(*) AS count FROM {{read:automation_jobs}} WHERE rule_id = ? GROUP BY state', [$id])
             ->fetchAll(PDO::FETCH_KEY_PAIR) + ['pending' => 0, 'sent' => 0, 'failed' => 0, 'skipped' => 0];
-        $buttons = [[$this->button('← К рассылкам', 'broadcast:0')]];
+        $buttons = [[$this->button($this->adminUi($user, 'btn_to_broadcasts'), 'broadcast:0')]];
         if ($counts['pending']) {
-            array_unshift($buttons, [$this->button('⏹ Отменить оставшиеся', "broadcast_stop:{$id}")]);
+            array_unshift($buttons, [$this->button($this->adminUi($user, 'btn_bc_stop'), "broadcast_stop:{$id}")]);
         }
-        $buttons[] = [$this->button('🤖 В раздел «Чат-бот»', 'cb_menu')];
-        $this->send($user, "Рассылка #{$id}\nОтправлено — {$counts['sent']}\nОжидает — {$counts['pending']}\nОшибки — {$counts['failed']}"
-            ."\nПропущено — {$counts['skipped']}", $buttons);
+        $buttons[] = [$this->button($this->adminUi($user, 'btn_to_cb_menu'), 'cb_menu')];
+        $this->send($user, $this->adminUi($user, 'bc_status', [
+            'id' => $id,
+            'sent' => $counts['sent'],
+            'pending' => $counts['pending'],
+            'failed' => $counts['failed'],
+            'skipped' => $counts['skipped'],
+        ]), $buttons);
     }
 
     private function enqueue(string $event, string $key, int $user, int $course, int $at): void

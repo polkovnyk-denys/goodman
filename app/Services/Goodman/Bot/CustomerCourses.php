@@ -303,10 +303,10 @@ trait CustomerCourses
         }
         if (in_array($user, $this->admins, true)) {
             $this->saveSession($user, null);
-            $buttons[] = $this->button('⚙️ Кабинет автора', 'admin:0');
+            $buttons[] = $this->button($this->adminUi($user, 'btn_admin_cabinet'), 'admin:0');
             if ($this->allowProjects) {
-                $buttons[] = $this->button('🤖 Подключённые боты', 'projects');
-                $buttons[] = $this->button('📢 Объявления авторам', 'announcements');
+                $buttons[] = $this->button($this->adminUi($user, 'btn_connected_bots'), 'projects');
+                $buttons[] = $this->button($this->adminUi($user, 'btn_announcements'), 'announcements');
             }
         }
         if ($this->control === null && $this->canHandleTickets($user)) {
@@ -315,14 +315,14 @@ trait CustomerCourses
         $this->sendSlot($user, 'home_intro', $this->ui($user, 'home_intro'), array_chunk($buttons, 2), protected: true);
     }
 
-    private function pages(int $user, array $buttons, string $action, int $page, bool $more, array $back): array
+    private function pages(int $user, array $buttons, string $action, int $page, bool $more, array $back, bool $admin = false): array
     {
         $nav = [];
         if ($page > 0) {
-            $nav[] = $this->button($this->ui($user, 'back'), $action.($page - 1));
+            $nav[] = $this->button($admin ? $this->adminUi($user, 'btn_back') : $this->ui($user, 'back'), $action.($page - 1));
         }
         if ($more) {
-            $nav[] = $this->button($this->ui($user, 'next'), $action.($page + 1));
+            $nav[] = $this->button($admin ? $this->adminUi($user, 'btn_next') : $this->ui($user, 'next'), $action.($page + 1));
         }
         if ($nav !== []) {
             $buttons[] = $nav;

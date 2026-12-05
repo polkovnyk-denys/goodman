@@ -32,16 +32,6 @@ trait BotMessages
         'subscription_offer',
     ];
 
-    private const MEDIA_LABELS = [
-        'photo' => 'Фото',
-        'video' => 'Видео',
-        'animation' => 'Анимация',
-        'document' => 'Документ',
-        'audio' => 'Аудио',
-        'voice' => 'Голосовое',
-        'video_note' => 'Видеосообщение',
-    ];
-
     private function sellingLocale(): string
     {
         return GoodmanLocale::resolve($this->setting('default_language', GoodmanLocale::DEFAULT));
@@ -192,8 +182,8 @@ trait BotMessages
                 $buttons[] = $this->button($prefix.$name, "welcome_setting:welcome_{$locale}");
             }
             $rows = array_chunk($buttons, 2);
-            $rows[] = [$this->button('← Назад', 'cb_msgs:menu')];
-            $this->send($user, "✉️ Приветствия при /start\nВыберите язык, чтобы задать или удалить приветственное сообщение.", $rows);
+            $rows[] = [$this->button($this->adminUi($user, 'btn_back'), 'cb_msgs:menu')];
+            $this->send($user, $this->adminUi($user, 'msgs_welcome_title'), $rows);
 
             return;
         }
@@ -205,9 +195,9 @@ trait BotMessages
                 array_keys(GoodmanLocale::NAMES),
                 array_values(GoodmanLocale::NAMES),
             );
-            $this->send($user, 'Выберите язык для редактирования сообщений клиентам.', [
+            $this->send($user, $this->adminUi($user, 'msgs_langs_title'), [
                 ...array_chunk($buttons, 2),
-                [$this->button('← Назад', 'cb_msgs:menu')],
+                [$this->button($this->adminUi($user, 'btn_back'), 'cb_msgs:menu')],
             ]);
 
             return;
@@ -219,20 +209,19 @@ trait BotMessages
         }
 
         $buttons = [];
-        foreach (self::BOT_MESSAGE_SLOTS as $slot => $label) {
+        foreach (array_keys(self::BOT_MESSAGE_SLOTS) as $slot) {
             $row = $this->botMessageSlot($locale, $slot);
             $customized = $row && (($row['body'] ?? '') !== '' || ($row['media_kind'] ?? '') !== '' || ($row['url'] ?? '') !== '');
-            $buttons[] = [$this->button(($customized ? '● ' : '').$label, "cb_msg_slot:{$slot}.{$locale}")];
+            $buttons[] = [$this->button(($customized ? '● ' : '').$this->adminUi($user, 'slot_'.$slot), "cb_msg_slot:{$slot}.{$locale}")];
         }
-        $buttons[] = [$this->button('🌐 Язык сообщений: '.GoodmanLocale::NAMES[$locale], 'cb_msgs:langs')];
-        $buttons[] = [$this->button('👋 Приветствия по языкам (/start)', 'cb_msgs:welcome')];
-        $buttons[] = [$this->button('← Назад', 'cb_menu')];
+        $buttons[] = [$this->button($this->adminUi($user, 'btn_msgs_lang', ['name' => GoodmanLocale::NAMES[$locale]]), 'cb_msgs:langs')];
+        $buttons[] = [$this->button($this->adminUi($user, 'btn_msgs_welcome'), 'cb_msgs:welcome')];
+        $buttons[] = [$this->button($this->adminUi($user, 'btn_back'), 'cb_menu')];
 
-        $text = "✉️ Сообщения от бота\n\n"
-            ."Здесь можно управлять сообщениями от бота.\n\n"
-            ."ℹ️ Сообщения от бота позволяют индивидуализировать вкладки и разделы в боте для полноценной работы с клиентами.\n"
-            .'Язык редактирования: '.GoodmanLocale::NAMES[$locale]." ({$locale}).";
-        $this->send($user, $text, $buttons);
+        $this->send($user, $this->adminUi($user, 'msgs_menu_text', [
+            'name' => GoodmanLocale::NAMES[$locale],
+            'code' => $locale,
+        ]), $buttons);
     }
 
     private function botMessageSlotCard(int $user, string $argument): void
@@ -243,28 +232,33 @@ trait BotMessages
             return;
         }
         $row = $this->botMessageSlot($locale, $slot);
-        $media = ($row['media_kind'] ?? '') !== '' ? (self::MEDIA_LABELS[$row['media_kind']] ?? $row['media_kind']) : 'Нет';
+        $mediaKind = $row['media_kind'] ?? '';
+        $media = $mediaKind !== ''
+            ? $this->adminUi($user, in_array($mediaKind, ['photo', 'video', 'animation', 'document', 'audio', 'voice', 'video_note'], true) ? 'media_'.$mediaKind : 'media_document')
+            : $this->adminUi($user, 'media_none');
         $hasText = ($row['body'] ?? '') !== '';
         $hasUrl = ($row['url'] ?? '') !== '';
-        $msgStatus = $hasText ? 'Задано' : 'Стандартное';
-        $text = '✉️ Сообщения от бота: '.self::BOT_MESSAGE_SLOTS[$slot]."\n"
-            .'Язык: '.GoodmanLocale::NAMES[$locale]." ({$locale})\n\n"
-            ."Информация:\n"
-            ."— Медиа: {$media}\n"
-            ."— Сообщение: {$msgStatus}";
+        $msgStatus = $this->adminUi($user, $hasText ? 'msg_status_custom' : 'msg_status_default');
+        $text = $this->adminUi($user, 'msg_card', [
+            'slot' => $this->adminUi($user, 'slot_'.$slot),
+            'name' => GoodmanLocale::NAMES[$locale],
+            'code' => $locale,
+            'media' => $media,
+            'status' => $msgStatus,
+        ]);
         if ($hasUrl) {
-            $text .= "\n— Ссылка: {$row['url']}";
+            $text .= $this->adminUi($user, 'msg_card_link', ['url' => $row['url']]);
         }
 
         $buttons = [
-            [$this->button('📩 Сообщение', "cb_msg_edit:{$slot}.{$locale}"), $this->button('♻️ Сбросить', "cb_msg_reset:{$slot}.{$locale}")],
+            [$this->button($this->adminUi($user, 'btn_msg_edit'), "cb_msg_edit:{$slot}.{$locale}"), $this->button($this->adminUi($user, 'btn_msg_reset'), "cb_msg_reset:{$slot}.{$locale}")],
         ];
         if (($row['media_kind'] ?? '') !== '') {
-            $buttons[] = [$this->button('💿 Удалить медиа', "cb_msg_del_media:{$slot}.{$locale}"), $this->button('🖥️ Предпросмотр', "cb_msg_preview:{$slot}.{$locale}")];
+            $buttons[] = [$this->button($this->adminUi($user, 'btn_msg_del_media'), "cb_msg_del_media:{$slot}.{$locale}"), $this->button($this->adminUi($user, 'btn_msg_preview'), "cb_msg_preview:{$slot}.{$locale}")];
         } else {
-            $buttons[] = [$this->button('🖥️ Предпросмотр', "cb_msg_preview:{$slot}.{$locale}")];
+            $buttons[] = [$this->button($this->adminUi($user, 'btn_msg_preview'), "cb_msg_preview:{$slot}.{$locale}")];
         }
-        $buttons[] = [$this->button('← Назад', "cb_msgs:lang.{$locale}")];
+        $buttons[] = [$this->button($this->adminUi($user, 'btn_back'), "cb_msgs:lang.{$locale}")];
         $this->send($user, $text, $buttons);
     }
 
@@ -277,11 +271,9 @@ trait BotMessages
         $slot = $match[1];
         $locale = $match[2];
         $this->saveSession($user, ['type' => 'custom_msg', 'slot' => $slot, 'locale' => $locale]);
-        $hint = in_array($slot, self::LEGAL_SLOTS, true)
-            ? 'Отправьте текст, документ (PDF/файл) или HTTPS-ссылку на документ/сайт.'
-            : 'Отправьте текст, фото, видео, анимацию, документ, голосовое или HTTPS-ссылку. Если отправить медиа без подписи, текст останется стандартным.';
-        $this->send($user, self::BOT_MESSAGE_SLOTS[$slot].' · '.GoodmanLocale::NAMES[$locale]."\n\n{$hint}", [
-            [$this->button('❌ Отмена', "cb_msg_slot:{$slot}.{$locale}")],
+        $hint = $this->adminUi($user, in_array($slot, self::LEGAL_SLOTS, true) ? 'msg_edit_hint_legal' : 'msg_edit_hint_media');
+        $this->send($user, $this->adminUi($user, 'slot_'.$slot).' · '.GoodmanLocale::NAMES[$locale]."\n\n{$hint}", [
+            [$this->button($this->adminUi($user, 'btn_cancel'), "cb_msg_slot:{$slot}.{$locale}")],
         ]);
     }
 
@@ -301,7 +293,7 @@ trait BotMessages
                 return;
             }
             if (mb_strlen($text) > 4000) {
-                $this->send($user, 'Отправьте текст до 4000 символов.');
+                $this->send($user, $this->adminUi($user, 'msg_too_long'));
 
                 return;
             }
@@ -320,7 +312,7 @@ trait BotMessages
 
         $content ??= $this->lessonContent($message);
         if ($content === null) {
-            $this->send($user, 'Отправьте текст, HTTPS-ссылку или поддерживаемый медиафайл/документ.');
+            $this->send($user, $this->adminUi($user, 'msg_invalid'));
 
             return;
         }

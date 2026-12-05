@@ -39,36 +39,36 @@ trait CheckoutAdministration
             GoodmanGateways::CRYPTO,
             static fn (string $name): bool => (bool) ($providers[$name] ?? false),
         ));
-        $cryptoLabel = '🪙 Криптовалюта'.($cryptoActive ? " · подключено ({$cryptoActive})" : '');
+        $cryptoLabel = $this->adminUi($user, 'pay_cat_crypto').($cryptoActive ? ' · '.$this->adminUi($user, 'pay_connected_n', ['count' => $cryptoActive]) : '');
 
-        $manualState = ! isset($providers['manual']) ? '' : ($providers['manual'] ? ' · подключено' : ' · выключено');
+        $manualState = ! isset($providers['manual']) ? '' : ' · '.$this->adminUi($user, $providers['manual'] ? 'pay_connected' : 'pay_disabled');
 
         $starsState = ! $this->starsEnabledSetting()
-            ? ' · выключено'
-            : ($this->starsConfigured() ? ' · подключено' : ' · не настроено');
+            ? ' · '.$this->adminUi($user, 'pay_disabled')
+            : ' · '.$this->adminUi($user, $this->starsConfigured() ? 'pay_connected' : 'pay_not_configured');
 
         $servicesActive = count(array_filter(
             $this->paymentServiceProviders(),
             static fn (string $name): bool => (bool) ($providers[$name] ?? false),
         ));
-        $servicesLabel = '🏦 Платёжные сервисы'.($servicesActive ? " · подключено ({$servicesActive})" : '');
+        $servicesLabel = $this->adminUi($user, 'pay_cat_services').($servicesActive ? ' · '.$this->adminUi($user, 'pay_connected_n', ['count' => $servicesActive]) : '');
 
         $testState = $this->isTestPaymentEnabled()
-            ? ' · включено'
-            : ($this->setting('test_payment_enabled', '') !== '' || isset($providers['test']) ? ' · выключено' : '');
+            ? ' · '.$this->adminUi($user, 'pay_enabled')
+            : ($this->setting('test_payment_enabled', '') !== '' || isset($providers['test']) ? ' · '.$this->adminUi($user, 'pay_disabled') : '');
 
-        $text = "Платёжные системы\nЗдесь можно управлять способами оплаты для курсов.";
+        $text = $this->adminUi($user, 'pay_intro');
         if (! $this->checkout) {
-            $text .= "\n\nДля работы веб-кассы (криптовалюта, карта и платёжные сервисы) администратор сервера задаёт GOODMAN_CHECKOUT_URL и GOODMAN_PROJECT_KEY.";
+            $text .= $this->adminUi($user, 'pay_need_checkout');
         }
 
         $this->send($user, $text, [
             [$this->button($cryptoLabel, 'ext_cat:crypto')],
-            [$this->button('💳 Оплата на карту'.$manualState, 'ext_detail:manual')],
+            [$this->button($this->adminUi($user, 'pay_cat_manual').$manualState, 'ext_detail:manual')],
             [$this->button('Telegram Stars ⭐'.$starsState, 'ext_stars')],
             [$this->button($servicesLabel, 'ext_cat:services')],
-            [$this->button('🧪 Без оплаты (для тестов)'.$testState, 'ext_detail:test')],
-            [$this->button('⚙️ Кабинет автора', 'admin:0')],
+            [$this->button($this->adminUi($user, 'pay_cat_test').$testState, 'ext_detail:test')],
+            [$this->button($this->adminUi($user, 'btn_admin_cabinet'), 'admin:0')],
         ]);
     }
 
@@ -78,9 +78,9 @@ trait CheckoutAdministration
             return;
         }
         $this->saveSession($user, null);
-        $back = [$this->button('← К платёжным системам', 'ext_cfg')];
+        $back = [$this->button($this->adminUi($user, 'btn_to_payment_systems'), 'ext_cfg')];
         if (! $this->checkout) {
-            $this->send($user, 'Для веб-кассы администратор сервера задаёт GOODMAN_CHECKOUT_URL и GOODMAN_PROJECT_KEY.', [$back]);
+            $this->send($user, $this->adminUi($user, 'pay_need_checkout_short'), [$back]);
 
             return;
         }
@@ -90,12 +90,10 @@ trait CheckoutAdministration
         $buttons = [];
         foreach ($names as $name) {
             $label = GoodmanCheckout::PROVIDERS[$name];
-            $state = ! isset($providers[$name]) ? '' : ($providers[$name] ? ' · подключено' : ' · выключено');
+            $state = ! isset($providers[$name]) ? '' : ' · '.$this->adminUi($user, $providers[$name] ? 'pay_connected' : 'pay_disabled');
             $buttons[] = [$this->button($label.$state, "ext_detail:{$name}")];
         }
-        $title = $category === 'crypto'
-            ? 'Криптовалюта. Выберите способ оплаты.'
-            : 'Платёжные сервисы. Выберите способ оплаты.';
+        $title = $this->adminUi($user, $category === 'crypto' ? 'pay_crypto_title' : 'pay_services_title');
         $this->send($user, $title, [...$buttons, $back]);
     }
 
@@ -105,19 +103,17 @@ trait CheckoutAdministration
         $enabled = $this->starsEnabledSetting();
         $configured = $this->starsConfigured();
         $status = ! $enabled
-            ? 'выключено'
-            : ($configured ? 'подключено' : 'не настроено');
-        $text = "Telegram Stars ⭐ · XTR\n"
-            ."Оплата цифровых курсов внутри Telegram. Цену в ⭐ задавайте в настройках каждого курса.\n\n"
-            ."Статус: {$status}.";
+            ? $this->adminUi($user, 'pay_disabled')
+            : $this->adminUi($user, $configured ? 'pay_connected' : 'pay_not_configured');
+        $text = $this->adminUi($user, 'pay_stars_text', ['status' => $status]);
         if (! $configured) {
-            $text .= "\nДля приёма Telegram Stars укажите ссылку на условия покупки и настройте поддержку в настройках бота.";
+            $text .= $this->adminUi($user, 'pay_stars_need_terms');
         }
         $toggle = $enabled ? 'off' : 'on';
         $this->send($user, $text, [
-            [$this->button($enabled ? '🔴 Выключить' : '🟢 Включить', "ext_stars_toggle:{$toggle}")],
-            [$this->button('⚙️ Настройки бота', 'settings')],
-            [$this->button('← К платёжным системам', 'ext_cfg')],
+            [$this->button($this->adminUi($user, $enabled ? 'btn_disable' : 'btn_enable'), "ext_stars_toggle:{$toggle}")],
+            [$this->button($this->adminUi($user, 'btn_settings_bot'), 'settings')],
+            [$this->button($this->adminUi($user, 'btn_to_payment_systems'), 'ext_cfg')],
         ]);
     }
 
@@ -134,25 +130,18 @@ trait CheckoutAdministration
     {
         $this->saveSession($user, null);
         $enabled = $this->isTestPaymentEnabled();
-        $text = "Без оплаты (для тестов)\n\n"
-            .'Тестовый режим для проверки всей воронки без реальной оплаты: оформление заказа, выдача доступа, уроки, автоматизации «Успешная оплата» и закрытые каналы.';
-        if ($this->checkout !== null) {
-            $text .= "\nНа сайте способ появится на страницах всех опубликованных курсов в разделе «Веб-продажи», а также в карточке курса внутри бота.";
-        } else {
-            $text .= "\nВнутри бота появится кнопка тестовой покупки на опубликованных курсах. Для тестирования веб-кассы настройте GOODMAN_CHECKOUT_URL и GOODMAN_PROJECT_KEY.";
-        }
-        $text .= $enabled
-            ? "\n\n⚠ Режим включён: любой пользователь с ссылкой на курс или из каталога сможет получить доступ без оплаты. Не забудьте выключить после тестирования."
-            : "\n\nСейчас режим выключен.";
+        $text = $this->adminUi($user, 'pay_test_text')
+            .$this->adminUi($user, $this->checkout !== null ? 'pay_test_with_web' : 'pay_test_bot_only')
+            .$this->adminUi($user, $enabled ? 'pay_test_on_warn' : 'pay_test_off_note');
         if ($notice !== null) {
             $text .= "\n\n".$notice;
         }
         $toggle = $enabled ? 'off' : 'on';
-        $buttons = [[$this->button($enabled ? '🔴 Выключить' : '🟢 Включить', "ext_toggle:test.{$toggle}")]];
+        $buttons = [[$this->button($this->adminUi($user, $enabled ? 'btn_disable' : 'btn_enable'), "ext_toggle:test.{$toggle}")]];
         if ($this->hasTestAccess($user)) {
-            $buttons[] = [$this->button('♻️ Сбросить мой тестовый доступ', 'ext_test_reset')];
+            $buttons[] = [$this->button($this->adminUi($user, 'btn_reset_test_access'), 'ext_test_reset')];
         }
-        $buttons[] = [$this->button('← К платёжным системам', 'ext_cfg')];
+        $buttons[] = [$this->button($this->adminUi($user, 'btn_to_payment_systems'), 'ext_cfg')];
         $this->send($user, $text, $buttons);
     }
 
@@ -168,46 +157,35 @@ trait CheckoutAdministration
         }
         $this->saveSession($user, null);
         $providers = $this->checkout->providers();
-        $name = $provider === 'manual' ? 'Оплата на карту' : GoodmanCheckout::PROVIDERS[$provider];
+        $name = $provider === 'manual'
+            ? (string) preg_replace('/^\S+\s+/u', '', $this->adminUi($user, 'pay_cat_manual'))
+            : GoodmanCheckout::PROVIDERS[$provider];
         $currency = GoodmanCheckout::currency($provider);
         $text = "{$name} · {$currency}";
         if ($provider !== 'manual') {
-            $text .= $provider === 'tochka' ? "\n\nRedirect URI: ".$this->checkout->tochkaRedirect()
-                : "\n\nВебхук: ".$this->checkout->link('webhook', ['provider' => $provider]);
+            $text .= $provider === 'tochka'
+                ? "\n\nRedirect URI: ".$this->checkout->tochkaRedirect()
+                : "\n\n".$this->adminUi($user, 'pay_webhook_line', ['url' => $this->checkout->link('webhook', ['provider' => $provider])]);
         }
-        $details = match ($provider) {
-            'stripe' => 'Выберите события checkout.session.completed, checkout.session.async_payment_succeeded, checkout.session.expired и charge.refunded.',
-            'crypto' => 'Включите уведомления об оплате счетов Crypto Pay.',
-            'yoomoney' => 'Укажите этот адрес в HTTP-уведомлениях кошелька. Используйте кошелёк, которому доступны такие переводы.',
-            'yookassa' => 'Включите уведомление payment.succeeded.',
-            'robokassa_ru', 'robokassa_kz' => 'Укажите адрес как Result URL с методом POST. Выберите алгоритм SHA-256 в технических настройках магазина.',
-            'paypal' => 'Включите CHECKOUT.ORDER.APPROVED и PAYMENT.CAPTURE.COMPLETED.',
-            'wayforpay' => 'Добавьте домен веб-кассы в настройках магазина WayForPay. Установите цену курса в UAH. Goodman передаёт адрес уведомления при создании заказа.',
-            'lemon' => 'Включите order_created для боевого магазина. Для курса укажите ID разового варианта товара в меню «Веб-продажи». Цена в Goodman задаётся в USD.',
-            'polar' => 'Включите order.paid в боевой организации. Для курса укажите ID разового товара в меню «Веб-продажи». Цена в Goodman задаётся в USD.',
-            'dodo' => 'Включите payment.succeeded в Live Mode. Привяжите к курсу разовый товар в USD с той же ценой. Скидки и локальное ценообразование для этого товара должны быть выключены.',
-            'paddle' => 'Включите transaction.completed и укажите одобренный Paddle домен в Default payment link. Настройте Paddle Checkout без поля промокода. Для курса укажите ID одобренного товара. Цена в Goodman задаётся в USD.',
-            'revenuecat' => 'Создайте Web Purchase Link с RevenueCat Billing и одним разовым товаром в USD. Поставьте ту же цену, что и в Goodman. Включите NON_RENEWING_PURCHASE и укажите Authorization со значением Bearer и вашим токеном.',
-            'superwall' => 'Подключите Stripe к Superwall. Создайте веб-пейволл с одной разовой ценой в USD. Укажите этот адрес в Stripe Webhooks для checkout.session.completed и checkout.session.async_payment_succeeded.',
-            'cloudpayments' => 'Настройте уведомления Pay при одностадийной оплате и формат POST.',
-            'paykeeper' => 'Включите проверку подписи параметров формы и укажите этот адрес для POST-оповещений об оплате.',
-            'prodamus' => 'В боевой форме добавьте этот адрес для POST-уведомлений об оплате. Проверьте, что деморежим выключен.',
-            'tochka' => 'Введите customerCode и merchantId, затем подтвердите подключение в интернет-банке. Goodman проверяет оплату через API банка.',
-            'cryptocom' => 'Подпишитесь на событие payment.captured.',
-            'manual' => 'Покупатель вводит номер перевода на сайте. Проверяйте поступление в банке и подтверждайте заказ в кабинете курса.',
-            default => 'Подключите уведомления об успешной оплате. Адрес передаётся при выставлении счёта, если провайдер его принимает.',
+        $guideKey = match ($provider) {
+            'robokassa_ru', 'robokassa_kz' => 'pay_guide_robokassa',
+            'stripe', 'crypto', 'yoomoney', 'yookassa', 'paypal', 'wayforpay', 'lemon', 'polar',
+            'dodo', 'paddle', 'revenuecat', 'superwall', 'cloudpayments', 'paykeeper',
+            'prodamus', 'tochka', 'cryptocom', 'manual' => 'pay_guide_'.$provider,
+            default => 'pay_guide_default',
         };
-        $buttons = [[$this->button($provider === 'manual' ? '📋 Реквизиты' : '🔑 Ключи подключения', "ext_connect:{$provider}")]];
+        $details = $this->adminUi($user, $guideKey);
+        $buttons = [[$this->button($this->adminUi($user, $provider === 'manual' ? 'btn_manual_details' : 'btn_provider_keys'), "ext_connect:{$provider}")]];
         if (isset($providers[$provider])) {
             $toggle = $providers[$provider] ? 'off' : 'on';
-            $buttons[] = [$this->button($providers[$provider] ? '🔴 Выключить' : '🟢 Включить', "ext_toggle:{$provider}.{$toggle}")];
+            $buttons[] = [$this->button($this->adminUi($user, $providers[$provider] ? 'btn_disable' : 'btn_enable'), "ext_toggle:{$provider}.{$toggle}")];
         }
         $backAction = match (true) {
             $provider === 'manual' => 'ext_cfg',
             in_array($provider, GoodmanGateways::CRYPTO, true) => 'ext_cat:crypto',
             default => 'ext_cat:services',
         };
-        $backLabel = $backAction === 'ext_cfg' ? '← К платёжным системам' : '← Назад к списку';
+        $backLabel = $this->adminUi($user, $backAction === 'ext_cfg' ? 'btn_to_payment_systems' : 'btn_back_list');
         $buttons[] = [$this->button($backLabel, $backAction)];
         $this->send($user, $text."\n\n".$details, $buttons);
     }
@@ -219,14 +197,14 @@ trait CheckoutAdministration
         }
         $this->saveSession($user, ['type' => 'checkout_credentials', 'provider' => $provider]);
         $prompt = match ($provider) {
-            'stripe' => 'Отправьте одним сообщением боевой ключ Stripe (sk_live_ или rk_live_) на первой строке и секрет вебхука whsec_ на второй.',
-            'crypto' => 'Отправьте API-токен приложения Crypto Pay из @CryptoBot.',
-            default => "Отправьте одним сообщением по одному значению на строку.\n".implode("\n", GoodmanGateways::CREDENTIALS[$provider]),
+            'stripe' => $this->adminUi($user, 'pay_cred_stripe'),
+            'crypto' => $this->adminUi($user, 'pay_cred_crypto'),
+            default => $this->adminUi($user, 'pay_cred_default', ['fields' => implode("\n", GoodmanGateways::CREDENTIALS[$provider])]),
         };
         if ($provider !== 'manual' && $provider !== 'tochka') {
-            $prompt .= "\nЯ удалю сообщение с ключами после получения.";
+            $prompt .= $this->adminUi($user, 'pay_cred_autodelete');
         }
-        $this->send($user, $prompt, [[$this->button('❌ Отмена', "ext_detail:{$provider}")]]);
+        $this->send($user, $prompt, [[$this->button($this->adminUi($user, 'btn_cancel'), "ext_detail:{$provider}")]]);
     }
 
     private function saveCheckoutCredentials(int $user, array $session, string $text, ?int $messageId): void
@@ -262,13 +240,13 @@ trait CheckoutAdministration
             try {
                 ($this->control ?? $this->api)('deleteMessage', ['chat_id' => $user, 'message_id' => $messageId]);
             } catch (TelegramError $exception) {
-                $this->send($user, 'Telegram не удалил сообщение с ключами. Удалите его из чата, обновите ключи у провайдера и попробуйте снова.');
+                $this->send($user, $this->adminUi($user, 'pay_cred_delete_failed'));
 
                 return;
             }
         }
         if (! $valid) {
-            $this->send($user, 'Проверьте число строк и формат данных, затем попробуйте снова.');
+            $this->send($user, $this->adminUi($user, 'pay_cred_invalid'));
 
             return;
         }
@@ -281,9 +259,9 @@ trait CheckoutAdministration
                 return;
             }
             $this->saveSession($user, null);
-            $this->send($user, 'Подтвердите доступ к интернет-эквайрингу Точки в браузере.', [
-                [['text' => '🏦 Войти в Точку', 'url' => $url]],
-                [$this->button('← К настройкам Точки', 'ext_detail:tochka')],
+            $this->send($user, $this->adminUi($user, 'pay_tochka_auth'), [
+                [['text' => $this->adminUi($user, 'btn_tochka_login'), 'url' => $url]],
+                [$this->button($this->adminUi($user, 'btn_tochka_settings'), 'ext_detail:tochka')],
             ]);
 
             return;
@@ -382,7 +360,7 @@ trait CheckoutAdministration
             }
         });
 
-        $this->testPaymentSettings($user, 'Тестовый доступ сброшен.');
+        $this->testPaymentSettings($user, $this->adminUi($user, 'pay_test_reset_done'));
     }
 
     private function externalCourse(int $user, int $id): void
@@ -399,27 +377,30 @@ trait CheckoutAdministration
             if ($cents !== null) {
                 $prices[] = GoodmanCheckout::textAmount($cents).' '.$currency;
             }
-            $buttons[] = [$this->button("💵 Цена {$currency}", "ext_currency:{$id}.{$currency}")];
+            $buttons[] = [$this->button($this->adminUi($user, 'btn_price_cur', ['currency' => $currency]), "ext_currency:{$id}.{$currency}")];
         }
         foreach (GoodmanGateways::CATALOG as $provider => $field) {
             $configured = $this->checkout->courseProduct($id, $provider) !== null;
-            $label = GoodmanCheckout::PROVIDERS[$provider].($configured ? ' · товар привязан' : ' · привязать товар');
+            $label = GoodmanCheckout::PROVIDERS[$provider].' · '.$this->adminUi($user, $configured ? 'prod_linked' : 'prod_link');
             $buttons[] = [$this->button($label, "ext_product:{$id}.{$provider}")];
         }
-        $text = "{$course['title']}\nЦены на сайте — ".($prices ? implode(', ', $prices) : 'не заданы').'.';
+        $text = $this->adminUi($user, 'ext_course_title', [
+            'title' => $course['title'],
+            'prices' => $prices ? implode(', ', $prices) : $this->adminUi($user, 'ext_prices_unset'),
+        ]);
         $available = $this->checkout->available($id);
         if ($course['published'] && $available) {
             if (isset($available['test'])) {
-                $text .= "\nВключён тестовый режим «Без оплаты».";
+                $text .= $this->adminUi($user, 'ext_test_enabled');
             }
-            $text .= "\nСтраница продаж: ".$this->checkout->link('course', ['course' => $id]);
+            $text .= $this->adminUi($user, 'ext_sales_url', ['url' => $this->checkout->link('course', ['course' => $id])]);
         } else {
-            $text .= "\nДля веб-продаж опубликуйте курс и задайте цену в валюте включённого провайдера.";
+            $text .= $this->adminUi($user, 'ext_sales_need');
         }
         $this->send($user, $text, [
             ...$buttons,
-            [$this->button('💳 Платёжные системы', 'ext_cfg'), $this->button('🧾 Заказы с сайта', "ext_orders:{$id}.0")],
-            [$this->button('← К курсу', "admin_course:{$id}")],
+            [$this->button($this->adminUi($user, 'btn_payment_systems'), 'ext_cfg'), $this->button($this->adminUi($user, 'btn_web_orders'), "ext_orders:{$id}.0")],
+            [$this->button($this->adminUi($user, 'btn_to_course'), "admin_course:{$id}")],
         ]);
     }
 
@@ -433,10 +414,10 @@ trait CheckoutAdministration
         $provider = $match[2];
         $field = GoodmanGateways::CATALOG[$provider];
         $saved = $this->checkout->courseProduct($course, $provider);
-        $current = $saved === null ? '' : "\nСейчас привязан {$saved}.";
+        $current = $saved === null ? '' : $this->adminUi($user, 'ext_prod_current', ['saved' => $saved]);
         $this->saveSession($user, ['type' => 'checkout_product', 'course' => $course, 'provider' => $provider]);
-        $this->send($user, "Введите {$field}. Введите 0, чтобы убрать привязку.{$current}", [
-            [$this->button('❌ Отмена', "ext_course:{$course}")],
+        $this->send($user, $this->adminUi($user, 'ext_prod_prompt', ['field' => $field]).$current, [
+            [$this->button($this->adminUi($user, 'btn_cancel'), "ext_course:{$course}")],
         ]);
     }
 
@@ -448,7 +429,7 @@ trait CheckoutAdministration
             return;
         }
         if ($value !== '0' && ! GoodmanGateways::validProduct($provider, $value)) {
-            $this->send($user, 'Проверьте идентификатор в кабинете продавца и отправьте его ещё раз.');
+            $this->send($user, $this->adminUi($user, 'ext_prod_invalid'));
 
             return;
         }
@@ -470,8 +451,8 @@ trait CheckoutAdministration
             return;
         }
         $this->saveSession($user, ['type' => 'checkout_price', 'course' => $course, 'currency' => $currency]);
-        $this->send($user, "Введите стоимость на сайте в {$currency}, например 29.90. Введите 0, чтобы убрать эту цену.", [
-            [$this->button('❌ Отмена', "ext_course:{$course}")],
+        $this->send($user, $this->adminUi($user, 'ext_price_prompt', ['currency' => $currency]), [
+            [$this->button($this->adminUi($user, 'btn_cancel'), "ext_course:{$course}")],
         ]);
     }
 
@@ -482,7 +463,9 @@ trait CheckoutAdministration
         }
         $cents = GoodmanCheckout::cents($amount);
         if ($cents === null || ($currency === 'USD' && $cents > 0 && $cents < 50)) {
-            $this->send($user, $currency === 'USD' ? 'Введите стоимость от 0.50 USD или 0.' : "Введите положительную стоимость в {$currency} или 0.");
+            $this->send($user, $currency === 'USD'
+                ? $this->adminUi($user, 'ext_price_usd_invalid')
+                : $this->adminUi($user, 'ext_price_invalid', ['currency' => $currency]));
 
             return;
         }
@@ -490,16 +473,12 @@ trait CheckoutAdministration
         $this->externalCourse($user, $course);
     }
 
-    private function externalState(string $state): string
+    private function externalState(int $user, string $state): string
     {
-        return match ($state) {
-            'paid' => 'оплачен',
-            'refunded' => 'возврат подтверждён',
-            'revoked' => 'доступ отозван',
-            'expired' => 'срок счёта истёк',
-            'rejected' => 'перевод не подтверждён',
-            default => 'ожидает оплаты',
-        };
+        return $this->adminUi($user, match ($state) {
+            'paid', 'refunded', 'revoked', 'expired', 'rejected' => 'order_'.$state,
+            default => 'order_pending',
+        });
     }
 
     private function externalOrders(int $user, int $course, int $page): void
@@ -512,16 +491,16 @@ trait CheckoutAdministration
         $buttons = [];
         foreach (array_slice($orders, 0, GoodmanConfig::PAGE) as $order) {
             $state = $order['state'] === 'pending' && $order['transfer_reference'] !== null
-                ? 'перевод на проверке' : $this->externalState($order['state']);
+                ? $this->adminUi($user, 'order_manual_review') : $this->externalState($user, $order['state']);
             $label = match ($order['provider']) {
-                'promo' => 'Промокод (100%)',
+                'promo' => $this->adminUi($user, 'order_promo_provider'),
                 default => GoodmanCheckout::PROVIDERS[$order['provider']],
             };
             $buttons[] = [$this->button("#{$order['id']} · {$label} · {$state}", "ext_order:{$order['id']}")];
         }
-        $back = [$this->button('← Веб-продажи курса', "ext_course:{$course}")];
-        $this->send($user, $orders ? 'Заказы с сайта' : 'На этой странице пока нет заказов.',
-            $this->pages($user, $buttons, "ext_orders:{$course}.", $page, count($orders) === $limit, $back));
+        $back = [$this->button($this->adminUi($user, 'btn_to_ext_course'), "ext_course:{$course}")];
+        $this->send($user, $this->adminUi($user, $orders ? 'ext_orders_title' : 'ext_orders_empty'),
+            $this->pages($user, $buttons, "ext_orders:{$course}.", $page, count($orders) === $limit, $back, true));
     }
 
     private function externalOrder(int $user, int $id, string $action): void
@@ -530,10 +509,10 @@ trait CheckoutAdministration
         if (! $order) {
             return;
         }
-        $back = [$this->button('← К заказам', "ext_orders:{$order['course_id']}.0")];
+        $back = [$this->button($this->adminUi($user, 'btn_to_orders'), "ext_orders:{$order['course_id']}.0")];
         if ($action === 'ext_revoke' && $order['state'] === 'paid') {
-            $this->send($user, "Отозвать доступ по заказу #{$id}? Возврат денег оформляется у платёжного провайдера.", [
-                [$this->button('⚠️ Подтвердить отзыв', "ext_confirm:{$id}")], $back,
+            $this->send($user, $this->adminUi($user, 'ext_revoke_prompt', ['id' => $id]), [
+                [$this->button($this->adminUi($user, 'btn_confirm_revoke'), "ext_confirm:{$id}")], $back,
             ]);
 
             return;
@@ -550,9 +529,9 @@ trait CheckoutAdministration
         if ($order['provider'] === 'manual' && $order['state'] === 'pending' && $order['transfer_reference'] !== null) {
             if (in_array($action, ['ext_manual_ok', 'ext_manual_no'], true)) {
                 $approve = $action === 'ext_manual_ok';
-                $message = $approve ? 'Вы проверили поступление указанной суммы у себя в банке?' : 'Отклонить этот перевод?';
+                $message = $this->adminUi($user, $approve ? 'ext_manual_ok_q' : 'ext_manual_no_q');
                 $confirm = $approve ? "ext_manual_paid:{$id}" : "ext_manual_reject:{$id}";
-                $this->send($user, $message, [[$this->button('✅ Подтверждаю', $confirm)], $back]);
+                $this->send($user, $message, [[$this->button($this->adminUi($user, 'btn_confirm_yes'), $confirm)], $back]);
 
                 return;
             }
@@ -563,16 +542,26 @@ trait CheckoutAdministration
         }
         $payment = match ($order['provider']) {
             'test' => GoodmanCheckout::PROVIDERS['test'],
-            'promo' => 'Промокод (100%)',
+            'promo' => $this->adminUi($user, 'order_promo_provider'),
             default => GoodmanCheckout::PROVIDERS[$order['provider']].' · '.GoodmanCheckout::textAmount($order['cents']).' '.$order['currency'],
         };
-        $text = "Заказ #{$id}\n{$order['course_title']}\n{$payment}\n".$this->externalState($order['state']);
-        $text .= $order['claimed_by'] === null ? "\nДоступ ещё не активирован." : "\nTelegram ID покупателя: {$order['claimed_by']}";
-        $buttons = $order['state'] === 'paid' ? [[$this->button('🚫 Отозвать доступ', "ext_revoke:{$id}")]] : [];
+        $text = $this->adminUi($user, 'ext_order_card', [
+            'id' => $id,
+            'title' => $order['course_title'],
+            'payment' => $payment,
+            'state' => $this->externalState($user, $order['state']),
+        ]);
+        $text .= $order['claimed_by'] === null
+            ? $this->adminUi($user, 'ext_not_claimed')
+            : $this->adminUi($user, 'ext_claimed_by', ['user' => $order['claimed_by']]);
+        $buttons = $order['state'] === 'paid' ? [[$this->button($this->adminUi($user, 'btn_revoke_access'), "ext_revoke:{$id}")]] : [];
         if ($order['transfer_reference'] !== null) {
-            $text .= "\nНомер перевода: ".$order['transfer_reference'];
+            $text .= $this->adminUi($user, 'ext_transfer_ref', ['ref' => $order['transfer_reference']]);
             if ($order['state'] === 'pending') {
-                $buttons[] = [$this->button('✅ Подтвердить перевод', "ext_manual_ok:{$id}"), $this->button('❌ Отклонить', "ext_manual_no:{$id}")];
+                $buttons[] = [
+                    $this->button($this->adminUi($user, 'btn_manual_approve'), "ext_manual_ok:{$id}"),
+                    $this->button($this->adminUi($user, 'btn_manual_reject'), "ext_manual_no:{$id}"),
+                ];
             }
         }
         $this->send($user, $text, [...$buttons, $back]);

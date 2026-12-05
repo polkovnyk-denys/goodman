@@ -6,7 +6,7 @@
 | Маршруты веб-входа и API | `routes/web.php`, `routes/api.php`, совместимый маршрут `/goodman_bot.php` в `bootstrap/app.php`, корневой `.htaccess` |
 | Веб-авторизация, Telegram webhook, веб-касса и API данных | `WebAuthController`, `app/Http/Controllers/Goodman` |
 | Создание экземпляров основного и проектных ботов, меню продавцов | `app/Services/Goodman/GoodmanApplication.php`, `app/Services/Goodman/Platform` (`AuthorAccount.php`) |
-| Курсы, уроки, локализация, Stars, доступ, кабинет ученика | `app/Services/Goodman/Bot` (`LearnerAccount.php`) |
+| Курсы, уроки, локализация, Stars, доступ, кабинет ученика | `app/Services/Goodman/Bot` (`LearnerAccount.php`), `app/Services/Goodman/GoodmanLocale.php`, `lang/*/goodman.php`, `lang/*/goodman_admin.php` |
 | Раздел «Чат-бот» (настройки, сообщения, UTM, формы, промокоды, подарки, донаты) | `ChatBotAdministration.php`, `BotMessages.php`, `BotForms.php`, `PromoAdministration.php`, `GiftsAndDonations.php` в `app/Services/Goodman/Bot` |
 | Поддержка, цепочки, рассылки и сообщества | `SupportDesk.php`, `CourseAutomation.php`, `TelegramCommunities.php` в `app/Services/Goodman/Bot` |
 | Объявления платформы авторам | `app/Services/Goodman/Platform/AnnouncesToAuthors.php` |

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Goodman\Platform;
 
+use App\Services\Goodman\GoodmanLocale;
 use App\Services\Goodman\Telegram\TelegramError;
 use Illuminate\Support\Facades\DB;
 use PDO;
@@ -15,15 +16,15 @@ trait AnnouncesToAuthors
         $this->select($admin, null);
         $this->query('DELETE FROM goodman_announcement_drafts WHERE author_id = ?', [$admin]);
         $buttons = [
-            [['text' => '📢 Новое объявление всем авторам', 'callback_data' => 'announce_a:all']],
+            [['text' => $this->authorUi($admin, 'ann_new'), 'callback_data' => 'announce_a:all']],
         ];
         $recent = $this->query('SELECT id, body FROM goodman_platform_announcements ORDER BY id DESC LIMIT 8')->fetchAll();
         foreach ($recent as $item) {
             $label = mb_strimwidth(preg_replace('/\s+/u', ' ', $item['body']), 0, 36, '…');
             $buttons[] = [['text' => "#{$item['id']} · {$label}", 'callback_data' => "announce_info:{$item['id']}"]];
         }
-        $buttons[] = [['text' => '🏠 Главная', 'callback_data' => 'menu']];
-        $this->send($admin, 'Объявления для всех зарегистрированных авторов Goodman, включая тех, кто пока не опубликовал курс.', $buttons);
+        $buttons[] = [['text' => $this->authorUi($admin, 'btn_home'), 'callback_data' => 'menu']];
+        $this->send($admin, $this->authorUi($admin, 'ann_intro'), $buttons);
     }
 
     private function beginAnnouncement(int $admin): void
@@ -34,20 +35,20 @@ trait AnnouncesToAuthors
              ON CONFLICT(author_id) DO UPDATE SET audience = 'all', body = NULL, nonce = NULL, recipients = NULL",
             [$admin],
         );
-        $this->send($admin, 'Отправьте текст объявления. Перед постановкой в очередь вы увидите предпросмотр и число получателей.', [
-            [['text' => '❌ Отмена', 'callback_data' => 'announcements']],
+        $this->send($admin, $this->authorUi($admin, 'ann_prompt'), [
+            [['text' => $this->authorUi($admin, 'btn_cancel'), 'callback_data' => 'announcements']],
         ]);
     }
 
-    private function announcementText(string $body): string
+    private function announcementText(string $body, string $locale = 'ru'): string
     {
-        return "Объявление от администрации Goodman\n\n{$body}";
+        return GoodmanLocale::adminText($locale, 'ann_body_hdr')."\n\n{$body}";
     }
 
     private function previewAnnouncement(int $admin, array $draft, string $body): void
     {
         if ($body === '' || mb_strlen($body) > 4000) {
-            $this->send($admin, 'Отправьте текст объявления до 4000 символов.', [[['text' => '❌ Отмена', 'callback_data' => 'announcements']]]);
+            $this->send($admin, $this->authorUi($admin, 'ann_invalid'), [[['text' => $this->authorUi($admin, 'btn_cancel'), 'callback_data' => 'announcements']]]);
 
             return;
         }
@@ -58,11 +59,12 @@ trait AnnouncesToAuthors
         $count = count($audience);
         $this->query("UPDATE goodman_announcement_drafts SET audience = 'all', body = ?, nonce = ?, recipients = ? WHERE author_id = ?",
             [$body, $nonce, $recipients, $admin]);
-        $buttons = [[['text' => '❌ Отмена', 'callback_data' => 'announcements']]];
+        $buttons = [[['text' => $this->authorUi($admin, 'btn_cancel'), 'callback_data' => 'announcements']]];
         if ($count) {
-            array_unshift($buttons, [['text' => "📨 Отправить ({$count})", 'callback_data' => "announce_send:{$nonce}"]]);
+            array_unshift($buttons, [['text' => $this->authorUi($admin, 'btn_ann_send', ['count' => $count]), 'callback_data' => "announce_send:{$nonce}"]]);
         }
-        $this->send($admin, "Получателей сейчас — {$count}.\n\n".$this->announcementText($body), $buttons);
+        $previewText = $this->announcementText($body, $this->authorLocale($admin));
+        $this->send($admin, $this->authorUi($admin, 'ann_preview', ['count' => $count, 'text' => $previewText]), $buttons);
     }
 
     private function confirmAnnouncement(int $admin, string $nonce): void
@@ -112,9 +114,14 @@ trait AnnouncesToAuthors
         $counts = $this->query(
             'SELECT state, COUNT(*) FROM goodman_announcement_deliveries WHERE announcement_id = ? GROUP BY state', [$id],
         )->fetchAll(PDO::FETCH_KEY_PAIR) + ['pending' => 0, 'sent' => 0, 'failed' => 0];
-        $this->send($admin, "Объявление #{$id}\nОжидает — {$counts['pending']}\nОтправлено — {$counts['sent']}\nОшибки доставки — {$counts['failed']}", [
-            [['text' => '🔄 Обновить', 'callback_data' => "announce_info:{$id}"]],
-            [['text' => '← К объявлениям', 'callback_data' => 'announcements']],
+        $this->send($admin, $this->authorUi($admin, 'ann_status', [
+            'id' => $id,
+            'pending' => $counts['pending'],
+            'sent' => $counts['sent'],
+            'failed' => $counts['failed'],
+        ]), [
+            [['text' => $this->authorUi($admin, 'btn_refresh'), 'callback_data' => "announce_info:{$id}"]],
+            [['text' => $this->authorUi($admin, 'btn_to_announcements'), 'callback_data' => 'announcements']],
         ]);
     }
 
@@ -131,7 +138,7 @@ trait AnnouncesToAuthors
             try {
                 ($this->controller)('sendMessage', [
                     'chat_id' => $delivery['user_id'],
-                    'text' => $this->announcementText($delivery['body']),
+                    'text' => $this->announcementText($delivery['body'], $this->authorLocale((int) $delivery['user_id'])),
                     'link_preview_options' => ['is_disabled' => true],
                 ]);
                 $this->query("UPDATE goodman_announcement_deliveries SET state = 'sent' WHERE announcement_id = ? AND user_id = ?", $key);

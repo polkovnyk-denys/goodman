@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Goodman\Bot;
 
 use App\Services\Goodman\GoodmanConfig;
+use App\Services\Goodman\GoodmanLocale;
 use App\Services\Goodman\Notifications\ServiceNotifications;
 use App\Services\Goodman\Payments\CheckoutError;
 use App\Services\Goodman\Payments\GoodmanCheckout;
@@ -66,6 +67,18 @@ final class GoodmanBot
     private function row(string $sql, array $params = []): ?array
     {
         return $this->query($sql, $params)->fetch() ?: null;
+    }
+
+    private function adminLocale(int $user): string
+    {
+        $row = $this->row('SELECT lang FROM goodman_platform_authors WHERE user_id = ?', [$user]);
+
+        return GoodmanLocale::resolve($row['lang'] ?? null);
+    }
+
+    private function adminUi(int $user, string $key, array $replace = []): string
+    {
+        return GoodmanLocale::adminText($this->adminLocale($user), $key, $replace);
     }
 
     public function update(array $update): void
