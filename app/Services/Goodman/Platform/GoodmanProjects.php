@@ -1,0 +1,239 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Goodman\Platform;
+
+use App\Services\Goodman\Persistence\GoodmanDatabase;
+use App\Services\Goodman\Telegram\TelegramApi;
+use App\Services\Goodman\Telegram\TelegramError;
+use Closure;
+use DateTimeZone;
+use PDOStatement;
+use Throwable;
+
+final class GoodmanProjects
+{
+    use AnnouncesToAuthors;
+    use AuthorAccount;
+    use ManagesProjects;
+
+    public function __construct(
+        private readonly GoodmanDatabase $database,
+        private readonly TelegramApi $controller,
+        private readonly string $controllerToken,
+        private readonly array $admins,
+        private readonly string $url,
+        private readonly string $key,
+        private readonly DateTimeZone $timezone,
+        private readonly ?Closure $supportHandler = null,
+    ) {}
+
+    private function query(string $sql, array $args = []): PDOStatement
+    {
+        return $this->database->query($sql, $args);
+    }
+
+    public function tick(): void
+    {
+        $this->deliverAnnouncements();
+        if (! $this->enabled()) {
+            return;
+        }
+        foreach ($this->query('SELECT * FROM goodman_projects WHERE enabled = 1 ORDER BY id')->fetchAll() as $project) {
+            try {
+                $this->bot($project)->tick();
+            } catch (Throwable $exception) {
+                error_log("Проект @{$project['username']}: ".$exception->getMessage());
+            }
+        }
+    }
+
+    public function dispatch(array $update): bool
+    {
+        $message = $update['message'] ?? null;
+        $callback = $update['callback_query'] ?? null;
+        $chat = $message['chat'] ?? $callback['message']['chat'] ?? [];
+        $user = $chat['id'] ?? null;
+        if (($chat['type'] ?? null) !== 'private' || ! is_int($user)
+            || ($callback && $callback['from']['id'] !== $user)) {
+            return false;
+        }
+        $platform = $this->platformAdmin($user);
+        $author = $this->query('SELECT 1 FROM goodman_platform_authors WHERE user_id = ?', [$user])->fetchColumn() !== false;
+        if (! $platform && ! $author) {
+            return false;
+        }
+        if ($author) {
+            $this->query('UPDATE goodman_platform_authors SET seen_at = ? WHERE user_id = ? AND seen_at IS NULL', [time(), $user]);
+        }
+
+        $data = $callback['data'] ?? '';
+        $text = trim($message['text'] ?? '');
+        $replyAction = $callback === null && isset($message['text']) ? $this->sellerMenuAction($text) : null;
+        preg_match('~^(/[a-z_]+)(?:@[a-z0-9_]+)?(?:\s+(.*))?$~isD', $text, $parsed);
+        $command = strtolower($parsed[1] ?? '');
+        $args = trim($parsed[2] ?? '');
+
+        if ($command !== '' || $callback !== null || $replyAction !== null) {
+            $this->setAuthorInputState($user, null);
+        }
+
+        if ($platform) {
+            if (in_array($command, ['/add_author', '/assign_author'], true)) {
+                $this->query('DELETE FROM goodman_announcement_drafts WHERE author_id = ?', [$user]);
+                $this->select($user, null);
+                $this->registerAuthor($user, $args, $command === '/assign_author');
+
+                return true;
+            }
+            if ($command === '/announce' || in_array($data, ['announcements', 'announce_a:selling'], true)) {
+                $this->answer($callback);
+                $this->announcementMenu($user);
+
+                return true;
+            }
+            if ($data === 'announce_a:all') {
+                $this->answer($callback);
+                $this->beginAnnouncement($user);
+
+                return true;
+            }
+            if (preg_match('/^announce_send:([a-f0-9]{24})$/D', $data, $nonce)) {
+                $this->answer($callback);
+                $this->confirmAnnouncement($user, $nonce[1]);
+
+                return true;
+            }
+            if (preg_match('/^announce_info:([1-9][0-9]{0,17})$/D', $data, $announcement)) {
+                $this->answer($callback);
+                $this->announcementStatus($user, (int) $announcement[1]);
+
+                return true;
+            }
+            if (isset($message['text']) && $replyAction === null && ($command === '' || $command === '/cancel')) {
+                $draft = $this->query('SELECT * FROM goodman_announcement_drafts WHERE author_id = ?', [$user])->fetch();
+                if ($draft) {
+                    if ($command === '/cancel') {
+                        $this->announcementMenu($user);
+                    } else {
+                        $this->previewAnnouncement($user, $draft, $text);
+                    }
+
+                    return true;
+                }
+            }
+        }
+
+        if ($replyAction !== null) {
+            $this->query('DELETE FROM goodman_announcement_drafts WHERE author_id = ?', [$user]);
+            if ($replyAction === 'projects') {
+                $this->list($user, 0);
+            } elseif ($replyAction === 'training') {
+                $this->showTraining($user);
+            } elseif ($replyAction === 'account') {
+                $this->showAccount($user);
+            } else {
+                $this->openSellerSupport($user, originalUpdate: $update);
+            }
+
+            return true;
+        }
+        if ($callback && $this->handleAccountCallback($user, $data, $callback)) {
+            return true;
+        }
+        if ($command === '/projects' || (! $platform && $command === '/start' && $args === '')
+            || preg_match('/^projects(?::([0-9]{1,6}))?$/D', $data, $list)) {
+            $this->answer($callback);
+            if ($command === '/start' || $command === '/projects') {
+                $this->sendSellerKeyboard($user, 'Кабинет продавца курсов. Выберите раздел в меню ниже.');
+            }
+            $this->list($user, (int) ($list[1] ?? 0));
+
+            return true;
+        }
+        if ($command === '/connect' || $data === 'connect_project') {
+            $this->answer($callback);
+            $this->begin($user);
+
+            return true;
+        }
+        if ($platform && ($callback || $command === '/start')) {
+            $this->query('DELETE FROM goodman_announcement_drafts WHERE author_id = ?', [$user]);
+        }
+        if ($callback === null && isset($message['text']) && $command === '' && $this->handleAuthorInputState($user, $text)) {
+            return true;
+        }
+        if (! $this->enabled()) {
+            return false;
+        }
+        if (preg_match('/^p([1-9][0-9]{0,17})\|(.+)$/D', $data, $action)) {
+            $projectId = (int) $action[1];
+            $project = $this->mayManage($user, $projectId)
+                ? $this->query('SELECT * FROM goodman_projects WHERE id = ? AND enabled = 1', [$projectId])->fetch()
+                : false;
+            if (! $project) {
+                $this->answer($callback);
+                $this->list($user);
+
+                return true;
+            }
+            if (in_array($action[2], ['disconnect', 'disconnect_confirm'], true)) {
+                $this->answer($callback);
+                $this->detach($user, $project, $action[2] === 'disconnect_confirm');
+
+                return true;
+            }
+            $this->select($user, (int) $project['id']);
+            $update['callback_query']['data'] = $action[2];
+            $this->bot($project, true)->updateManaged($update);
+
+            return true;
+        }
+        if ($callback || $command === '/start') {
+            $this->select($user, null);
+
+            return false;
+        }
+        if (! $message || isset($message['successful_payment']) || isset($message['refunded_payment'])) {
+            return false;
+        }
+        $id = $this->query('SELECT project_id FROM goodman_selections WHERE user_id = ?', [$user])->fetchColumn();
+        if ($id === false) {
+            return false;
+        }
+        if ((int) $id === 0) {
+            if ($command === '/cancel') {
+                $this->list($user);
+            } else {
+                $this->attach($user, $message);
+            }
+
+            return true;
+        }
+
+        $project = $this->mayManage($user, (int) $id)
+            ? $this->query('SELECT * FROM goodman_projects WHERE id = ? AND enabled = 1', [$id])->fetch()
+            : false;
+        if ($project) {
+            $this->bot($project, true)->updateManaged($update);
+        } else {
+            $this->list($user);
+        }
+
+        return true;
+    }
+
+    private function answer(?array $callback): void
+    {
+        if ($callback) {
+            try {
+                ($this->controller)('answerCallbackQuery', ['callback_query_id' => $callback['id']]);
+            } catch (TelegramError $exception) {
+                if ($exception->getCode() !== 400) {
+                    throw $exception;
+                }
+            }
+        }
+    }
+}
