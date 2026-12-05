@@ -1000,6 +1000,7 @@ final class GoodmanTest extends TestCase
 
         $push($this->message(17, '/add_author 42', 1));
         $push($this->message(42, '/start', 2));
+        $push($this->telegramCallback(42, 'acc_start_lang:ru', 20));
         Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
             && $request['chat_id'] === 42
             && ($request['reply_markup']['keyboard'][0][0]['text'] ?? null) === '🗂️ Мои проекты'
@@ -1184,10 +1185,18 @@ final class GoodmanTest extends TestCase
         $push($this->message(17, '/start', 1));
         Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
             && $request['chat_id'] === 17
+            && $request['text'] === 'Выберите язык / Choose a language');
+        $push($this->telegramCallback(17, 'acc_start_lang:ru', 11));
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
+            && $request['chat_id'] === 17
             && ($request['reply_markup']['keyboard'][0][0]['text'] ?? null) === '🗂️ Мои проекты'
             && ($request['reply_markup']['keyboard'][0][1]['text'] ?? null) === '📚 Обучение'
             && ($request['reply_markup']['keyboard'][1][0]['text'] ?? null) === '👤 Мой аккаунт'
             && ($request['reply_markup']['keyboard'][1][1]['text'] ?? null) === '🤝 Поддержка');
+        $push($this->message(17, '/start', 12));
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
+            && $request['chat_id'] === 17
+            && str_contains($request['text'], '🗂 Проекты'));
 
         $push($this->message(77, '/start', 2));
         $push($this->telegramCallback(77, 'set_language:ru', 3));

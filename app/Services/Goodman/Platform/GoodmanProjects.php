@@ -53,13 +53,18 @@ final class GoodmanProjects
     public function startSellerSession(int $user, ?string $locale = null): void
     {
         $this->ensureAuthorProfile($user);
+        $lang = null;
         if ($locale !== null && GoodmanLocale::supports($locale)) {
             $this->query(
-                'UPDATE goodman_platform_authors SET lang = COALESCE(lang, ?) WHERE user_id = ?',
+                'UPDATE goodman_platform_authors SET lang = ? WHERE user_id = ?',
                 [$locale, $user],
             );
+            $lang = GoodmanLocale::NAMES[$locale];
         }
-        $this->sendSellerKeyboard($user, 'Кабинет продавца курсов. Выберите раздел в меню ниже.');
+        $hint = $lang !== null
+            ? "✅ Выбран язык интерфейса: {$lang}"
+            : '👋 Используйте меню ниже для управления проектами.';
+        $this->sendSellerKeyboard($user, $hint);
         $this->list($user, 0);
     }
 
@@ -94,7 +99,9 @@ final class GoodmanProjects
         $args = trim($parsed[2] ?? '');
 
         $platform = $this->platformAdmin($user);
-        $author = $this->query('SELECT 1 FROM goodman_platform_authors WHERE user_id = ?', [$user])->fetchColumn() !== false;
+        $authorRow = $this->query('SELECT lang FROM goodman_platform_authors WHERE user_id = ?', [$user])->fetch();
+        $author = $authorRow !== false;
+        $authorLang = $authorRow['lang'] ?? null;
         $selfServiceSeller = ! $platform && ! $author && ! $this->hasMainCatalog() && (
             $replyAction !== null
             || in_array($command, ['/projects', '/connect'], true)
@@ -179,11 +186,21 @@ final class GoodmanProjects
         if ($callback && $this->handleAccountCallback($user, $data, $callback)) {
             return true;
         }
+        if ($command === '/start' && $args === '' && $authorLang === null) {
+            $this->sendWelcomeLanguagePicker($user);
+
+            return true;
+        }
+        if ($command === '/language') {
+            $this->accountLanguageMenu($user);
+
+            return true;
+        }
         if ($command === '/projects' || ($command === '/start' && $args === '')
             || preg_match('/^projects(?::([0-9]{1,6}))?$/D', $data, $list)) {
             $this->answer($callback);
             if ($command === '/start' || $command === '/projects') {
-                $this->sendSellerKeyboard($user, 'Кабинет продавца курсов. Выберите раздел в меню ниже.');
+                $this->sendSellerKeyboard($user, '👋 Используйте меню ниже для управления проектами.');
             }
             $this->list($user, (int) ($list[1] ?? 0));
 

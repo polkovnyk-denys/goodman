@@ -154,6 +154,20 @@ trait AuthorAccount
         ]);
     }
 
+    private function sendWelcomeLanguagePicker(int $user): void
+    {
+        $this->setAuthorInputState($user, null);
+        $buttons = array_map(
+            static fn (string $code, string $name): array => [
+                'text' => $name,
+                'callback_data' => "acc_start_lang:{$code}",
+            ],
+            array_keys(GoodmanLocale::NAMES),
+            array_values(GoodmanLocale::NAMES),
+        );
+        $this->send($user, 'Выберите язык / Choose a language', array_chunk($buttons, 2));
+    }
+
     private function accountLanguageMenu(int $user): void
     {
         $this->setAuthorInputState($user, null);
@@ -333,7 +347,7 @@ trait AuthorAccount
     private function isAccountCallbackData(string $data): bool
     {
         return in_array($data, ['acc_home', 'acc_lang', 'acc_tz', 'acc_tz_input', 'acc_email', 'acc_api', 'acc_api_gen', 'acc_api_revoke', 'acc_training', 'acc_support'], true)
-            || str_starts_with($data, 'acc_lang_set:') || str_starts_with($data, 'acc_tz_set:');
+            || str_starts_with($data, 'acc_lang_set:') || str_starts_with($data, 'acc_start_lang:') || str_starts_with($data, 'acc_tz_set:');
     }
 
     private function handleAccountCallback(int $user, string $data, ?array $callback): bool
@@ -344,6 +358,16 @@ trait AuthorAccount
                 $this->showAccount($user);
             } elseif ($data === 'acc_lang') {
                 $this->accountLanguageMenu($user);
+            } elseif (str_starts_with($data, 'acc_start_lang:')) {
+                $locale = substr($data, strlen('acc_start_lang:'));
+                if (GoodmanLocale::supports($locale)) {
+                    $this->query(
+                        'INSERT INTO goodman_subscribers (store_id, user_id, lang, started_at) VALUES (0, ?, ?, ?)
+                         ON CONFLICT(store_id, user_id) DO UPDATE SET lang = excluded.lang',
+                        [$user, $locale, time()],
+                    );
+                    $this->startSellerSession($user, $locale);
+                }
             } elseif (str_starts_with($data, 'acc_lang_set:')) {
                 $this->setAccountLanguage($user, substr($data, strlen('acc_lang_set:')));
             } elseif ($data === 'acc_tz') {
