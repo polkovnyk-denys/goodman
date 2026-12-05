@@ -1439,7 +1439,8 @@ final class GoodmanTest extends TestCase
         $createdScreen = $lastFor(401);
         $this->assertSame(GoodmanLocale::adminText('ru', 'project_created', ['name' => 'Дизайн-школа']), $createdScreen['text']);
         $this->assertSame("p{$projectId}|connect_bot", $createdScreen['reply_markup']['inline_keyboard'][0][0]['callback_data'] ?? null);
-        $this->assertSame("p{$projectId}|admin:0", $createdScreen['reply_markup']['inline_keyboard'][1][0]['callback_data'] ?? null);
+        $this->assertSame("p{$projectId}|admin:0", $createdScreen['reply_markup']['inline_keyboard'][0][1]['callback_data'] ?? null);
+        $this->assertSame('projects', $createdScreen['reply_markup']['inline_keyboard'][1][0]['callback_data'] ?? null);
 
         $push($this->telegramCallback(401, 'projects', 5));
         $this->assertSame('🗂 Дизайн-школа', $lastFor(401)['reply_markup']['inline_keyboard'][0][0]['text'] ?? null);

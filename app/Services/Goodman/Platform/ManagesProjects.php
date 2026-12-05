@@ -273,8 +273,10 @@ trait ManagesProjects
 
         $this->select($user, null);
         $this->send($user, $this->authorUi($user, 'project_created', ['name' => $name]), [
-            [['text' => $this->authorUi($user, 'btn_connect_bot'), 'callback_data' => "p{$id}|connect_bot"]],
-            [['text' => $this->authorUi($user, 'btn_admin_cabinet'), 'callback_data' => "p{$id}|admin:0"]],
+            [
+                ['text' => $this->authorUi($user, 'btn_connect_bot'), 'callback_data' => "p{$id}|connect_bot"],
+                ['text' => $this->authorUi($user, 'btn_admin_cabinet'), 'callback_data' => "p{$id}|admin:0"],
+            ],
             [['text' => $this->authorUi($user, 'btn_to_projects'), 'callback_data' => 'projects']],
         ]);
     }
