@@ -122,7 +122,7 @@ trait ManagesProjects
         $buttons = [];
         if (! $this->enabled()) {
             $this->send($user, 'Чтобы подключать ботов, настройте GOODMAN_WEBHOOK_URL и GOODMAN_PROJECT_KEY на сервере.', [
-                [['text' => 'Главная', 'callback_data' => 'menu']],
+                [['text' => '🏠 Главная', 'callback_data' => 'menu']],
             ]);
 
             return;
@@ -137,7 +137,7 @@ trait ManagesProjects
             [(int) $this->platformAdmin($user), $user, $limit, $page * GoodmanConfig::PAGE],
         )->fetchAll();
         foreach (array_slice($projects, 0, GoodmanConfig::PAGE) as $project) {
-            $buttons[] = [['text' => "@{$project['username']}", 'callback_data' => "p{$project['id']}|admin:0"]];
+            $buttons[] = [['text' => "🤖 @{$project['username']}", 'callback_data' => "p{$project['id']}|admin:0"]];
         }
         $buttons[] = [['text' => '🆕 Добавить', 'callback_data' => 'connect_project']];
 
@@ -152,8 +152,8 @@ trait ManagesProjects
             $buttons[] = $navigation;
         }
         if ($this->platformAdmin($user)) {
-            $buttons[] = [['text' => 'Объявления авторам', 'callback_data' => 'announcements']];
-            $buttons[] = [['text' => 'Главная', 'callback_data' => 'menu']];
+            $buttons[] = [['text' => '📢 Объявления авторам', 'callback_data' => 'announcements']];
+            $buttons[] = [['text' => '🏠 Главная', 'callback_data' => 'menu']];
         }
         $this->send($user, "🗂 Проекты\n\nЗдесь можно управлять проектами.\n\nℹ️ Завершив создание и настройку проекта, вы сможете воспользоваться функциями и возможностями Goodman.", $buttons);
     }
@@ -168,14 +168,14 @@ trait ManagesProjects
         $this->query('DELETE FROM goodman_announcement_drafts WHERE author_id = ?', [$user]);
         $this->select($user, 0);
         $this->send($user, 'Отправьте токен своего бота из @BotFather в этот личный чат. После получения я удалю сообщение с токеном.', [
-            [['text' => 'Отмена', 'callback_data' => 'projects']],
+            [['text' => '❌ Отмена', 'callback_data' => 'projects']],
         ]);
     }
 
     private function attach(int $user, array $message): void
     {
         $token = trim($message['text'] ?? '');
-        $back = [[['text' => 'К проектам', 'callback_data' => 'projects']]];
+        $back = [[['text' => '← К проектам', 'callback_data' => 'projects']]];
 
         if (! preg_match('/^([0-9]{1,18}):[A-Za-z0-9_-]{20,}$/D', $token, $matches)) {
             $this->send($user, 'Отправьте токен из @BotFather.', $back);
@@ -233,7 +233,7 @@ trait ManagesProjects
             $this->query('UPDATE goodman_projects SET enabled = 1 WHERE id = ?', [$id]);
             $this->select($user, null);
             $this->send($user, "Бот @{$username} подключён.", [
-                [['text' => 'Управлять ботом', 'callback_data' => "p{$id}|admin:0"]],
+                [['text' => '⚙️ Управлять ботом', 'callback_data' => "p{$id}|admin:0"]],
                 ...$back,
             ]);
         } catch (TelegramError $exception) {
@@ -248,8 +248,8 @@ trait ManagesProjects
         $id = (int) $project['id'];
         if (! $confirmed) {
             $this->send($user, "@{$project['username']} перестанет обслуживать учеников через Goodman. Курсы и настройки сохранятся для повторного подключения.", [
-                [['text' => 'Подтвердить отключение', 'callback_data' => "p{$id}|disconnect_confirm"]],
-                [['text' => 'Отмена', 'callback_data' => "p{$id}|admin:0"]],
+                [['text' => '⚠️ Подтвердить отключение', 'callback_data' => "p{$id}|disconnect_confirm"]],
+                [['text' => '❌ Отмена', 'callback_data' => "p{$id}|admin:0"]],
             ]);
 
             return;
@@ -263,7 +263,7 @@ trait ManagesProjects
         $this->query('UPDATE goodman_projects SET enabled = 0 WHERE id = ?', [$id]);
         $this->query('DELETE FROM goodman_selections WHERE project_id = ?', [$id]);
         $this->send($user, "Бот @{$project['username']} отключён.", [
-            [['text' => 'К проектам', 'callback_data' => 'projects']],
+            [['text' => '← К проектам', 'callback_data' => 'projects']],
         ]);
     }
 
@@ -283,7 +283,7 @@ trait ManagesProjects
     {
         if ($assign && ! preg_match('/^@([A-Za-z0-9_]{4,32})\s+([1-9][0-9]{0,17})$/D', $args, $match)) {
             $this->send($admin, 'Укажите @username подключённого бота и Telegram ID автора: /assign_author @имя_бота ID', [
-                [['text' => 'К проектам', 'callback_data' => 'projects']],
+                [['text' => '← К проектам', 'callback_data' => 'projects']],
             ]);
 
             return;
@@ -291,7 +291,7 @@ trait ManagesProjects
         $id = $assign ? $match[2] : $args;
         if (! preg_match('/^[1-9][0-9]{0,17}$/D', $id)) {
             $this->send($admin, 'Укажите Telegram ID автора: /add_author ID. Автор может узнать свой ID командой /id.', [
-                [['text' => 'К проектам', 'callback_data' => 'projects']],
+                [['text' => '← К проектам', 'callback_data' => 'projects']],
             ]);
 
             return;
@@ -299,7 +299,7 @@ trait ManagesProjects
 
         $project = $assign ? $this->query('SELECT id FROM goodman_projects WHERE LOWER(username) = LOWER(?)', [$match[1]])->fetchColumn() : false;
         if ($assign && $project === false) {
-            $this->send($admin, 'Проект с таким именем бота не найден.', [[['text' => 'К проектам', 'callback_data' => 'projects']]]);
+            $this->send($admin, 'Проект с таким именем бота не найден.', [[['text' => '← К проектам', 'callback_data' => 'projects']]]);
 
             return;
         }
@@ -314,8 +314,8 @@ trait ManagesProjects
             }
         });
         $this->send($admin, "Автор {$id} добавлен. Для входа и получения объявлений ему нужно открыть этот бот и отправить /projects.", [
-            [['text' => 'К проектам', 'callback_data' => 'projects']],
-            [['text' => 'Объявления авторам', 'callback_data' => 'announcements']],
+            [['text' => '← К проектам', 'callback_data' => 'projects']],
+            [['text' => '📢 Объявления авторам', 'callback_data' => 'announcements']],
         ]);
     }
 

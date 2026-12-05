@@ -20,7 +20,7 @@ trait BotForms
              FROM {{read:forms:f}} ORDER BY f.id DESC LIMIT ? OFFSET ?',
             [$limit, $page * GoodmanConfig::PAGE],
         )->fetchAll();
-        $buttons = [[$this->button('Создать форму', 'cb_form_new')]];
+        $buttons = [[$this->button('➕ Создать форму', 'cb_form_new')]];
         foreach (array_slice($forms, 0, GoodmanConfig::PAGE) as $form) {
             $status = $form['enabled'] ? '●' : '○';
             $buttons[] = [$this->button("{$status} {$form['title']} · {$form['questions']} вопр. · {$form['submissions']} отв.", "cb_form_info:{$form['id']}")];
@@ -34,7 +34,7 @@ trait BotForms
     {
         $this->saveSession($user, ['type' => 'form_create']);
         $this->send($user, 'Введите название формы или опроса (от 1 до 40 символов).', [
-            [$this->button('Отмена', 'cb_forms:0')],
+            [$this->button('❌ Отмена', 'cb_forms:0')],
         ]);
     }
 
@@ -90,9 +90,9 @@ trait BotForms
             }
         }
         $this->send($user, $text, [
-            [$this->button('Добавить вопрос (текст)', "cb_form_q_text:{$id}"), $this->button('Добавить опрос (кнопки)', "cb_form_q_choice:{$id}")],
-            [$this->button('Результаты и аналитика', "cb_form_stats:{$id}.0")],
-            [$this->button($form['enabled'] ? 'Выключить' : 'Включить', "cb_form_toggle:{$id}"), $this->button('Удалить', "cb_form_del:{$id}")],
+            [$this->button('📝 Добавить вопрос (текст)', "cb_form_q_text:{$id}"), $this->button('📊 Добавить опрос (кнопки)', "cb_form_q_choice:{$id}")],
+            [$this->button('📈 Результаты и аналитика', "cb_form_stats:{$id}.0")],
+            [$this->button($form['enabled'] ? '🔴 Выключить' : '🟢 Включить', "cb_form_toggle:{$id}"), $this->button('🗑 Удалить', "cb_form_del:{$id}")],
             [$this->button('← К формам', 'cb_forms:0')],
         ]);
     }
@@ -104,7 +104,7 @@ trait BotForms
         }
         $this->saveSession($user, ['type' => 'form_question', 'form_id' => $formId, 'kind' => $kind, 'step' => 'prompt']);
         $this->send($user, 'Отправьте текст вопроса (до 500 символов).', [
-            [$this->button('Отмена', "cb_form_info:{$formId}")],
+            [$this->button('❌ Отмена', "cb_form_info:{$formId}")],
         ]);
     }
 
@@ -120,7 +120,7 @@ trait BotForms
             if ($session['kind'] === 'choice') {
                 $this->saveSession($user, [...$session, 'step' => 'options', 'prompt' => $text]);
                 $this->send($user, 'Отправьте от 2 до 8 вариантов ответа (каждый с новой строки).', [
-                    [$this->button('Отмена', "cb_form_info:{$formId}")],
+                    [$this->button('❌ Отмена', "cb_form_info:{$formId}")],
                 ]);
 
                 return;

@@ -10,10 +10,10 @@ use App\Services\Goodman\GoodmanLocale;
 trait CourseAdministration
 {
     private const SETTINGS = [
-        'default_language' => 'Язык по умолчанию',
-        'ask_language' => 'Выбор языка при запуске',
-        'support' => 'Контакт поддержки',
-        'terms' => 'Адрес условий покупки',
+        'default_language' => '🌐 Язык по умолчанию',
+        'ask_language' => '🗣️ Выбор языка при запуске',
+        'support' => '🤝 Контакт поддержки',
+        'terms' => '📄 Адрес условий покупки',
     ];
 
     private function adminAction(int $user, string $action, int $id, string $argument): void
@@ -127,21 +127,21 @@ trait CourseAdministration
         $this->saveSession($user, null);
         $limit = GoodmanConfig::PAGE + 1;
         $courses = $this->query('SELECT * FROM {{read:courses}} ORDER BY id DESC LIMIT ? OFFSET ?', [$limit, $page * GoodmanConfig::PAGE])->fetchAll();
-        $buttons = [[$this->button('Создать курс', 'new_course')],
-            [$this->button('Чат-бот', 'cb_menu'), $this->button('Платёжные системы', 'ext_cfg')],
-            [$this->button('Автоматизация', 'automation:0.0'), $this->button('Команда поддержки', 'support_team:0')]];
+        $buttons = [[$this->button('➕ Создать курс', 'new_course')],
+            [$this->button('🤖 Чат-бот', 'cb_menu'), $this->button('💳 Платёжные системы', 'ext_cfg')],
+            [$this->button('⚡ Автоматизация', 'automation:0.0'), $this->button('👥 Команда поддержки', 'support_team:0')]];
         if ($this->control === null) {
-            $buttons[] = [$this->button('Входящие обращения', 'support_inbox:0')];
+            $buttons[] = [$this->button('📥 Входящие обращения', 'support_inbox:0')];
         }
         foreach (array_slice($courses, 0, GoodmanConfig::PAGE) as $course) {
             $prefix = $course['published'] ? '● ' : '○ ';
             $buttons[] = [$this->button($prefix.$course['title'], "admin_course:{$course['id']}")];
         }
         if ($this->project !== null) {
-            $buttons[] = [$this->button('Отключить проект', 'disconnect')];
+            $buttons[] = [$this->button('🔌 Отключить проект', 'disconnect')];
         }
         $this->send($user, 'Кабинет автора',
-            $this->pages($user, $buttons, 'admin:', $page, count($courses) === $limit, [$this->button('Главная', 'menu')]));
+            $this->pages($user, $buttons, 'admin:', $page, count($courses) === $limit, [$this->button('🏠 Главная', 'menu')]));
     }
 
     private function adminCourse(int $user, int $id): void
@@ -160,16 +160,16 @@ trait CourseAdministration
         $text = "{$course['title']}\nКурс #{$id} · {$status}\nЦена — {$price}\nСрок доступа — "
             .$this->duration($course['days'])."\nУроков — {$lessons}\nУчеников с доступом — {$students}";
         $buttons = [
-            [$this->button('Добавить урок', "new_lesson:{$id}"), $this->button('Редактировать уроки', "edit_lessons:{$id}.0")],
-            [$this->button('Настройки курса', "edit_course:{$id}"), $this->button('Платежи', "sales:{$id}.0")],
-            [$this->button('Действия курса', "automation:{$id}.0")],
+            [$this->button('➕ Добавить урок', "new_lesson:{$id}"), $this->button('✏️ Редактировать уроки', "edit_lessons:{$id}.0")],
+            [$this->button('⚙️ Настройки курса', "edit_course:{$id}"), $this->button('💰 Платежи', "sales:{$id}.0")],
+            [$this->button('⚡ Действия курса', "automation:{$id}.0")],
             $course['published']
-                ? [$this->button('Ссылка на курс', "share:{$id}"), $this->button('Закрыть запись', "hide:{$id}")]
-                : [$this->button('Опубликовать', "publish:{$id}")],
-            [$this->button('Кабинет автора', 'admin:0')],
+                ? [$this->button('🔗 Ссылка на курс', "share:{$id}"), $this->button('🔒 Закрыть запись', "hide:{$id}")]
+                : [$this->button('🚀 Опубликовать', "publish:{$id}")],
+            [$this->button('⚙️ Кабинет автора', 'admin:0')],
         ];
         if ($this->checkout !== null) {
-            array_splice($buttons, 3, 0, [[$this->button('Веб-продажи', "ext_course:{$id}")]]);
+            array_splice($buttons, 3, 0, [[$this->button('🌐 Веб-продажи', "ext_course:{$id}")]]);
         }
         $this->send($user, $text, $buttons);
     }
@@ -187,7 +187,7 @@ trait CourseAdministration
             $buttons[] = [$this->button("День {$lesson['delay_days']} · {$lesson['title']}", "edit_lesson:{$lesson['id']}")];
         }
         $this->send($user, $lessons ? 'Выберите урок для редактирования.' : 'На этой странице нет уроков.',
-            $this->pages($user, $buttons, "edit_lessons:{$id}.", $page, count($lessons) === $limit, [$this->button('К курсу', "admin_course:{$id}")]));
+            $this->pages($user, $buttons, "edit_lessons:{$id}.", $page, count($lessons) === $limit, [$this->button('← К курсу', "admin_course:{$id}")]));
     }
 
     private function publish(int $user, int $id, bool $published): void
@@ -201,8 +201,8 @@ trait CourseAdministration
         if ($published) {
             if (! $this->row('SELECT id FROM {{read:lessons}} WHERE course_id = ? LIMIT 1', [$id])) {
                 $this->send($user, 'Добавьте хотя бы один урок перед публикацией.', [
-                    [$this->button('Добавить урок', "new_lesson:{$id}")],
-                    [$this->button('К курсу', "admin_course:{$id}")],
+                    [$this->button('➕ Добавить урок', "new_lesson:{$id}")],
+                    [$this->button('← К курсу', "admin_course:{$id}")],
                 ]);
 
                 return;
@@ -211,12 +211,12 @@ trait CourseAdministration
                 if (! $this->starsEnabledSetting()) {
                     $this->send($user, 'Telegram Stars выключены. Включите их в разделе «Платёжные системы» или укажите цену 0 ⭐.', [
                         [$this->button('Telegram Stars ⭐', 'ext_stars')],
-                        [$this->button('К курсу', "admin_course:{$id}")],
+                        [$this->button('← К курсу', "admin_course:{$id}")],
                     ]);
                 } else {
                     $this->send($user, 'Для продаж укажите ссылку на условия покупки и настройте поддержку.', [
-                        [$this->button('Настройки бота', 'settings')],
-                        [$this->button('К курсу', "admin_course:{$id}")],
+                        [$this->button('⚙️ Настройки бота', 'settings')],
+                        [$this->button('← К курсу', "admin_course:{$id}")],
                     ]);
                 }
 
@@ -237,7 +237,7 @@ trait CourseAdministration
         }
         $me = ($this->api)('getMe');
         $this->send($user, "Ссылка для записи на курс:\nhttps://t.me/{$me['username']}?start=course_{$id}", [
-            [$this->button('К курсу', "admin_course:{$id}")],
+            [$this->button('← К курсу', "admin_course:{$id}")],
         ]);
     }
 
@@ -248,7 +248,7 @@ trait CourseAdministration
         foreach ($this->botSettingLabels() as $name => $label) {
             $buttons[] = [$this->button($label, "welcome_setting:{$name}")];
         }
-        $buttons[] = [$this->button('Кабинет автора', 'admin:0')];
+        $buttons[] = [$this->button('⚙️ Кабинет автора', 'admin:0')];
         $this->send($user, 'Настройки бота', $buttons);
     }
 
@@ -256,7 +256,7 @@ trait CourseAdministration
     {
         $labels = [];
         foreach (GoodmanLocale::NAMES as $locale => $name) {
-            $labels['welcome_'.$locale] = 'Приветствие · '.$name;
+            $labels['welcome_'.$locale] = '👋 Приветствие · '.$name;
         }
 
         return $labels + self::SETTINGS;
@@ -276,7 +276,7 @@ trait CourseAdministration
             default => 'Отправьте приветствие текстом. Для удаления отправьте один дефис.',
         };
         $this->saveSession($user, ['type' => 'setting', 'name' => $name]);
-        $this->send($user, $labels[$name]."\n".$prompt, [[$this->button('Отмена', 'settings')]]);
+        $this->send($user, $labels[$name]."\n".$prompt, [[$this->button('❌ Отмена', 'settings')]]);
     }
 
     private function settingInput(int $user, string $name, string $value): void
@@ -349,7 +349,7 @@ trait CourseAdministration
         $this->saveSession($user, $session);
         $course = $session['course'] ?? $session['id'];
         $action = $course ? "admin_course:{$course}" : 'admin:0';
-        $this->send($user, $text, [[$this->button('Отмена', $action)]]);
+        $this->send($user, $text, [[$this->button('❌ Отмена', $action)]]);
     }
 
     private function advance(int $user, array $session, array $values, string $next, string $text): void

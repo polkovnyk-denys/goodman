@@ -225,7 +225,7 @@ trait BotMessages
             $buttons[] = [$this->button(($customized ? '● ' : '').$label, "cb_msg_slot:{$slot}.{$locale}")];
         }
         $buttons[] = [$this->button('🌐 Язык сообщений: '.GoodmanLocale::NAMES[$locale], 'cb_msgs:langs')];
-        $buttons[] = [$this->button('Приветствия по языкам (/start)', 'cb_msgs:welcome')];
+        $buttons[] = [$this->button('👋 Приветствия по языкам (/start)', 'cb_msgs:welcome')];
         $buttons[] = [$this->button('← Назад', 'cb_menu')];
 
         $text = "✉️ Сообщения от бота\n\n"
@@ -281,7 +281,7 @@ trait BotMessages
             ? 'Отправьте текст, документ (PDF/файл) или HTTPS-ссылку на документ/сайт.'
             : 'Отправьте текст, фото, видео, анимацию, документ, голосовое или HTTPS-ссылку. Если отправить медиа без подписи, текст останется стандартным.';
         $this->send($user, self::BOT_MESSAGE_SLOTS[$slot].' · '.GoodmanLocale::NAMES[$locale]."\n\n{$hint}", [
-            [$this->button('Отмена', "cb_msg_slot:{$slot}.{$locale}")],
+            [$this->button('❌ Отмена', "cb_msg_slot:{$slot}.{$locale}")],
         ]);
     }
 

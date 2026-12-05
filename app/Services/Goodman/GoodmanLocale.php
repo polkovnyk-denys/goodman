@@ -11,17 +11,17 @@ final class GoodmanLocale
     public const DEFAULT = 'ru';
 
     public const NAMES = [
-        'uk' => 'Українська',
-        'ru' => 'Русский',
-        'en' => 'English',
-        'es' => 'Español',
-        'pl' => 'Polski',
-        'km' => 'ភាសាខ្មែរ',
-        'id' => 'Bahasa Indonesia',
-        'ka' => 'ქართული',
-        'el' => 'Ελληνικά',
-        'tr' => 'Türkçe',
-        'fr' => 'Français',
+        'uk' => '🇺🇦 Українська',
+        'ru' => '🇷🇺 Русский',
+        'en' => '🇬🇧 English',
+        'es' => '🇪🇸 Español',
+        'pl' => '🇵🇱 Polski',
+        'km' => '🇰🇭 ភាសាខ្មែរ',
+        'id' => '🇮🇩 Bahasa Indonesia',
+        'ka' => '🇬🇪 ქართული',
+        'el' => '🇬🇷 Ελληνικά',
+        'tr' => '🇹🇷 Türkçe',
+        'fr' => '🇫🇷 Français',
     ];
 
     public static function supports(mixed $locale): bool

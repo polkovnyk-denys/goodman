@@ -15,14 +15,14 @@ trait AnnouncesToAuthors
         $this->select($admin, null);
         $this->query('DELETE FROM goodman_announcement_drafts WHERE author_id = ?', [$admin]);
         $buttons = [
-            [['text' => 'Новое объявление всем авторам', 'callback_data' => 'announce_a:all']],
+            [['text' => '📢 Новое объявление всем авторам', 'callback_data' => 'announce_a:all']],
         ];
         $recent = $this->query('SELECT id, body FROM goodman_platform_announcements ORDER BY id DESC LIMIT 8')->fetchAll();
         foreach ($recent as $item) {
             $label = mb_strimwidth(preg_replace('/\s+/u', ' ', $item['body']), 0, 36, '…');
             $buttons[] = [['text' => "#{$item['id']} · {$label}", 'callback_data' => "announce_info:{$item['id']}"]];
         }
-        $buttons[] = [['text' => 'Главная', 'callback_data' => 'menu']];
+        $buttons[] = [['text' => '🏠 Главная', 'callback_data' => 'menu']];
         $this->send($admin, 'Объявления для всех зарегистрированных авторов Goodman, включая тех, кто пока не опубликовал курс.', $buttons);
     }
 
@@ -35,7 +35,7 @@ trait AnnouncesToAuthors
             [$admin],
         );
         $this->send($admin, 'Отправьте текст объявления. Перед постановкой в очередь вы увидите предпросмотр и число получателей.', [
-            [['text' => 'Отмена', 'callback_data' => 'announcements']],
+            [['text' => '❌ Отмена', 'callback_data' => 'announcements']],
         ]);
     }
 
@@ -47,7 +47,7 @@ trait AnnouncesToAuthors
     private function previewAnnouncement(int $admin, array $draft, string $body): void
     {
         if ($body === '' || mb_strlen($body) > 4000) {
-            $this->send($admin, 'Отправьте текст объявления до 4000 символов.', [[['text' => 'Отмена', 'callback_data' => 'announcements']]]);
+            $this->send($admin, 'Отправьте текст объявления до 4000 символов.', [[['text' => '❌ Отмена', 'callback_data' => 'announcements']]]);
 
             return;
         }
@@ -58,9 +58,9 @@ trait AnnouncesToAuthors
         $count = count($audience);
         $this->query("UPDATE goodman_announcement_drafts SET audience = 'all', body = ?, nonce = ?, recipients = ? WHERE author_id = ?",
             [$body, $nonce, $recipients, $admin]);
-        $buttons = [[['text' => 'Отмена', 'callback_data' => 'announcements']]];
+        $buttons = [[['text' => '❌ Отмена', 'callback_data' => 'announcements']]];
         if ($count) {
-            array_unshift($buttons, [['text' => "Отправить ({$count})", 'callback_data' => "announce_send:{$nonce}"]]);
+            array_unshift($buttons, [['text' => "📨 Отправить ({$count})", 'callback_data' => "announce_send:{$nonce}"]]);
         }
         $this->send($admin, "Получателей сейчас — {$count}.\n\n".$this->announcementText($body), $buttons);
     }
@@ -113,8 +113,8 @@ trait AnnouncesToAuthors
             'SELECT state, COUNT(*) FROM goodman_announcement_deliveries WHERE announcement_id = ? GROUP BY state', [$id],
         )->fetchAll(PDO::FETCH_KEY_PAIR) + ['pending' => 0, 'sent' => 0, 'failed' => 0];
         $this->send($admin, "Объявление #{$id}\nОжидает — {$counts['pending']}\nОтправлено — {$counts['sent']}\nОшибки доставки — {$counts['failed']}", [
-            [['text' => 'Обновить', 'callback_data' => "announce_info:{$id}"]],
-            [['text' => 'К объявлениям', 'callback_data' => 'announcements']],
+            [['text' => '🔄 Обновить', 'callback_data' => "announce_info:{$id}"]],
+            [['text' => '← К объявлениям', 'callback_data' => 'announcements']],
         ]);
     }
 

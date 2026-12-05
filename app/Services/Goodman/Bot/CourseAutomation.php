@@ -12,17 +12,17 @@ use PDO;
 trait CourseAutomation
 {
     private const ACTIONS = [
-        'message' => 'Сообщение', 'link' => 'Кнопка со ссылкой', 'course' => 'Кнопка курса',
-        'tag' => 'Присвоить тег', 'invite' => 'Пригласить в канал или группу',
-        'form' => 'Запустить форму / опрос',
+        'message' => '✉️ Сообщение', 'link' => '🔗 Кнопка со ссылкой', 'course' => '🎓 Кнопка курса',
+        'tag' => '🏷 Присвоить тег', 'invite' => '👥 Пригласить в канал или группу',
+        'form' => '🪪 Запустить форму / опрос',
     ];
 
     private const EVENTS = [
-        'start' => 'Первый /start',
-        'enroll' => 'Бесплатная запись',
-        'purchase' => 'Успешная оплата',
-        'refund' => 'Возврат',
-        'expired' => 'Окончание доступа',
+        'start' => '👋 Первый /start',
+        'enroll' => '✨ Бесплатная запись',
+        'purchase' => '💳 Успешная оплата',
+        'refund' => '↩️ Возврат',
+        'expired' => '⏳ Окончание доступа',
     ];
 
     private function automations(int $user, int $course, int $page): void
@@ -33,12 +33,12 @@ trait CourseAutomation
             "SELECT * FROM {{read:automation_rules}} WHERE course_id = ? AND event <> 'broadcast' ORDER BY id DESC LIMIT ? OFFSET ?",
             [$course, $limit, $page * GoodmanConfig::PAGE],
         )->fetchAll();
-        $buttons = [[$this->button('Добавить действие', "new_rule:{$course}")]];
+        $buttons = [[$this->button('➕ Добавить действие', "new_rule:{$course}")]];
         foreach (array_slice($rules, 0, GoodmanConfig::PAGE) as $rule) {
             $status = $rule['enabled'] ? '●' : '○';
             $buttons[] = [$this->button($status.' '.self::EVENTS[$rule['event']].' · '.self::ACTIONS[$rule['kind']], "rule_info:{$rule['id']}")];
         }
-        $back = $course ? $this->button('К курсу', "admin_course:{$course}") : $this->button('Кабинет автора', 'admin:0');
+        $back = $course ? $this->button('← К курсу', "admin_course:{$course}") : $this->button('⚙️ Кабинет автора', 'admin:0');
         $this->send($user, $course ? 'Действия курса' : 'Действия для всего бота', $this->pages(
             $user, $buttons, "automation:{$course}.", $page, count($rules) === $limit, [$back],
         ));
@@ -56,7 +56,7 @@ trait CourseAutomation
                 $buttons[] = [$this->button($label, "rule_event:{$event}")];
             }
         }
-        $buttons[] = [$this->button('Отмена', "automation:{$course}.0")];
+        $buttons[] = [$this->button('❌ Отмена', "automation:{$course}.0")];
         $this->send($user, 'При каком событии запустить действие?', $buttons);
     }
 
@@ -79,7 +79,7 @@ trait CourseAutomation
         }
         $this->saveSession($user, [...$session, 'step' => 'delay', 'event' => $event]);
         $this->send($user, 'Введите задержку после события в минутах. 0 — в ближайший запуск планировщика, 1440 — через сутки.', [
-            [$this->button('Отмена', "automation:{$session['course']}.0")],
+            [$this->button('❌ Отмена', "automation:{$session['course']}.0")],
         ]);
     }
 
@@ -156,9 +156,9 @@ trait CourseAutomation
         }
         $this->saveSession($user, [...$session, 'step' => 'locale', 'value' => $text]);
         $this->send($user, 'Для пользователей на каком языке выполнить действие?', [
-            [$this->button('Все', 'rule_step:*')],
+            [$this->button('🌐 Все', 'rule_step:*')],
             ...$this->languageButtons('rule_step:'),
-            [$this->button('Отмена', "automation:{$session['course']}.0")],
+            [$this->button('❌ Отмена', "automation:{$session['course']}.0")],
         ]);
     }
 
@@ -173,8 +173,8 @@ trait CourseAutomation
         $value = mb_strimwidth($rule['value'], 0, 1500, '…');
         $locale = $rule['locale'] === '*' ? 'все' : $rule['locale'];
         $this->send($user, "{$event}\n{$action} · через {$rule['delay_minutes']} мин.\nЯзык — {$locale}\n\n{$value}", [
-            [$rule['enabled'] ? $this->button('Выключить', "rule_off:{$id}") : $this->button('Включить', "rule_on:{$id}")],
-            [$this->button('Назад к действиям', "automation:{$rule['course_id']}.0")],
+            [$rule['enabled'] ? $this->button('🔴 Выключить', "rule_off:{$id}") : $this->button('🟢 Включить', "rule_on:{$id}")],
+            [$this->button('← К действиям', "automation:{$rule['course_id']}.0")],
         ]);
     }
 
@@ -193,15 +193,15 @@ trait CourseAutomation
             [$limit, $page * GoodmanConfig::PAGE],
         )->fetchAll();
         $buttons = [
-            [$this->button('Всем', 'broadcast_scope:all'), $this->button('По языку', 'broadcast_scope:lang')],
-            [$this->button('По тегу', 'broadcast_scope:tag'), $this->button('Ученикам курса', 'broadcast_scope:course')],
+            [$this->button('👥 Всем', 'broadcast_scope:all'), $this->button('🌐 По языку', 'broadcast_scope:lang')],
+            [$this->button('🏷 По тегу', 'broadcast_scope:tag'), $this->button('🎓 Ученикам курса', 'broadcast_scope:course')],
         ];
         foreach (array_slice($rules, 0, GoodmanConfig::PAGE) as $rule) {
             $title = mb_strimwidth(preg_replace('/\s+/', ' ', $rule['value']), 0, 35, '…');
             $buttons[] = [$this->button("#{$rule['id']} · {$title}", "broadcast_info:{$rule['id']}")];
         }
         $this->send($user, 'Рассылки. Выберите аудиторию или откройте историю отправок.',
-            $this->pages($user, $buttons, 'broadcast:', $page, count($rules) === $limit, [$this->button('Кабинет автора', 'admin:0')]));
+            $this->pages($user, $buttons, 'broadcast:', $page, count($rules) === $limit, [$this->button('⚙️ Кабинет автора', 'admin:0')]));
     }
 
     private function beginBroadcast(int $user, string $scope): void
@@ -217,7 +217,7 @@ trait CourseAutomation
             'course' => 'Введите числовой ID курса. Рассылка пойдёт ученикам с активным доступом.',
             default => 'Отправьте текст рассылки.',
         };
-        $this->send($user, $prompt, [[$this->button('Отмена', 'broadcast:0')]]);
+        $this->send($user, $prompt, [[$this->button('❌ Отмена', 'broadcast:0')]]);
     }
 
     private function broadcastInput(int $user, array $session, string $text): void
@@ -234,7 +234,7 @@ trait CourseAutomation
                 return;
             }
             $this->saveSession($user, [...$session, 'step' => 'text', 'filter' => $text]);
-            $this->send($user, 'Отправьте текст рассылки.', [[$this->button('Отмена', 'broadcast:0')]]);
+            $this->send($user, 'Отправьте текст рассылки.', [[$this->button('❌ Отмена', 'broadcast:0')]]);
 
             return;
         }
@@ -254,8 +254,8 @@ trait CourseAutomation
         $this->saveSession($user, [...$session, 'step' => 'confirm', 'value' => $text, 'nonce' => $nonce]);
         $preview = mb_strimwidth($text, 0, 2400, '…');
         $this->send($user, "Получателей сейчас — {$count}.\n\n{$preview}", [
-            [$this->button('Поставить в очередь', "broadcast_send:{$nonce}")],
-            [$this->button('Отмена', 'broadcast:0')],
+            [$this->button('📤 Поставить в очередь', "broadcast_send:{$nonce}")],
+            [$this->button('❌ Отмена', 'broadcast:0')],
         ]);
     }
 
@@ -311,11 +311,11 @@ trait CourseAutomation
         }
         $counts = $this->query('SELECT state, COUNT(*) AS count FROM {{read:automation_jobs}} WHERE rule_id = ? GROUP BY state', [$id])
             ->fetchAll(PDO::FETCH_KEY_PAIR) + ['pending' => 0, 'sent' => 0, 'failed' => 0, 'skipped' => 0];
-        $buttons = [[$this->button('К рассылкам', 'broadcast:0')]];
+        $buttons = [[$this->button('← К рассылкам', 'broadcast:0')]];
         if ($counts['pending']) {
-            array_unshift($buttons, [$this->button('Отменить оставшиеся', "broadcast_stop:{$id}")]);
+            array_unshift($buttons, [$this->button('⏹ Отменить оставшиеся', "broadcast_stop:{$id}")]);
         }
-        $buttons[] = [$this->button('В раздел «Чат-бот»', 'cb_menu')];
+        $buttons[] = [$this->button('🤖 В раздел «Чат-бот»', 'cb_menu')];
         $this->send($user, "Рассылка #{$id}\nОтправлено — {$counts['sent']}\nОжидает — {$counts['pending']}\nОшибки — {$counts['failed']}"
             ."\nПропущено — {$counts['skipped']}", $buttons);
     }

@@ -197,7 +197,7 @@ trait AuthorAccount
                 $pair,
             );
         }
-        $rows[] = [['text' => 'Ввести вручную (IANA)', 'callback_data' => 'acc_tz_input']];
+        $rows[] = [['text' => '✏️ Ввести вручную (IANA)', 'callback_data' => 'acc_tz_input']];
         $rows[] = [['text' => '← Назад', 'callback_data' => 'acc_home']];
         $this->send($user, "🌐 Часовой пояс аккаунта\n\nТекущий часовой пояс: {$current}", $rows);
     }
@@ -216,7 +216,7 @@ trait AuthorAccount
     {
         $this->setAuthorInputState($user, 'timezone');
         $this->send($user, 'Отправьте название часового пояса в формате IANA, например Europe/Kyiv, Europe/Moscow или Asia/Dubai.', [
-            [['text' => 'Отмена', 'callback_data' => 'acc_tz']],
+            [['text' => '❌ Отмена', 'callback_data' => 'acc_tz']],
         ]);
     }
 
@@ -226,7 +226,7 @@ trait AuthorAccount
         $this->setAuthorInputState($user, 'email');
         $current = ($profile['email'] ?? '') !== '' ? $profile['email'] : 'не указана';
         $this->send($user, "✉️ Основная почта аккаунта\nТекущая почта: {$current}\n\nОтправьте новый адрес электронной почты или «-» для удаления.", [
-            [['text' => 'Отмена', 'callback_data' => 'acc_home']],
+            [['text' => '❌ Отмена', 'callback_data' => 'acc_home']],
         ]);
     }
 
@@ -257,10 +257,10 @@ trait AuthorAccount
         }
 
         $buttons = [
-            [['text' => ($profile['api_token_preview'] ?? '') !== '' ? 'Перевыпустить токен' : 'Выпустить токен', 'callback_data' => 'acc_api_gen']],
+            [['text' => ($profile['api_token_preview'] ?? '') !== '' ? '🔄 Перевыпустить токен' : '🔑 Выпустить токен', 'callback_data' => 'acc_api_gen']],
         ];
         if (($profile['api_token_preview'] ?? '') !== '') {
-            $buttons[] = [['text' => 'Отозвать токен', 'callback_data' => 'acc_api_revoke']];
+            $buttons[] = [['text' => '🗑 Отозвать токен', 'callback_data' => 'acc_api_revoke']];
         }
         $buttons[] = [['text' => '← Назад', 'callback_data' => 'acc_home']];
         $this->send($user, $text, $buttons);
@@ -303,7 +303,7 @@ trait AuthorAccount
             $email = ServiceNotifications::email($text);
             if ($email === null) {
                 $this->send($user, 'Проверьте адрес электронной почты и попробуйте ещё раз.', [
-                    [['text' => 'Отмена', 'callback_data' => 'acc_home']],
+                    [['text' => '❌ Отмена', 'callback_data' => 'acc_home']],
                 ]);
 
                 return true;
@@ -316,7 +316,7 @@ trait AuthorAccount
         if ($state === 'timezone') {
             if (! in_array($text, DateTimeZone::listIdentifiers(), true)) {
                 $this->send($user, 'Неизвестный часовой пояс. Пример: Europe/Kyiv, Europe/Moscow, UTC.', [
-                    [['text' => 'Отмена', 'callback_data' => 'acc_tz']],
+                    [['text' => '❌ Отмена', 'callback_data' => 'acc_tz']],
                 ]);
 
                 return true;

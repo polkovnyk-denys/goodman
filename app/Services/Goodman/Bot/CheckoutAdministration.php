@@ -39,7 +39,7 @@ trait CheckoutAdministration
             GoodmanGateways::CRYPTO,
             static fn (string $name): bool => (bool) ($providers[$name] ?? false),
         ));
-        $cryptoLabel = 'Криптовалюта'.($cryptoActive ? " · подключено ({$cryptoActive})" : '');
+        $cryptoLabel = '🪙 Криптовалюта'.($cryptoActive ? " · подключено ({$cryptoActive})" : '');
 
         $manualState = ! isset($providers['manual']) ? '' : ($providers['manual'] ? ' · подключено' : ' · выключено');
 
@@ -51,7 +51,7 @@ trait CheckoutAdministration
             $this->paymentServiceProviders(),
             static fn (string $name): bool => (bool) ($providers[$name] ?? false),
         ));
-        $servicesLabel = 'Платёжные сервисы'.($servicesActive ? " · подключено ({$servicesActive})" : '');
+        $servicesLabel = '🏦 Платёжные сервисы'.($servicesActive ? " · подключено ({$servicesActive})" : '');
 
         $testState = $this->isTestPaymentEnabled()
             ? ' · включено'
@@ -64,11 +64,11 @@ trait CheckoutAdministration
 
         $this->send($user, $text, [
             [$this->button($cryptoLabel, 'ext_cat:crypto')],
-            [$this->button('Оплата на карту'.$manualState, 'ext_detail:manual')],
+            [$this->button('💳 Оплата на карту'.$manualState, 'ext_detail:manual')],
             [$this->button('Telegram Stars ⭐'.$starsState, 'ext_stars')],
             [$this->button($servicesLabel, 'ext_cat:services')],
-            [$this->button('Без оплаты (для тестов)'.$testState, 'ext_detail:test')],
-            [$this->button('Кабинет автора', 'admin:0')],
+            [$this->button('🧪 Без оплаты (для тестов)'.$testState, 'ext_detail:test')],
+            [$this->button('⚙️ Кабинет автора', 'admin:0')],
         ]);
     }
 
@@ -78,7 +78,7 @@ trait CheckoutAdministration
             return;
         }
         $this->saveSession($user, null);
-        $back = [$this->button('К платёжным системам', 'ext_cfg')];
+        $back = [$this->button('← К платёжным системам', 'ext_cfg')];
         if (! $this->checkout) {
             $this->send($user, 'Для веб-кассы администратор сервера задаёт GOODMAN_CHECKOUT_URL и GOODMAN_PROJECT_KEY.', [$back]);
 
@@ -115,9 +115,9 @@ trait CheckoutAdministration
         }
         $toggle = $enabled ? 'off' : 'on';
         $this->send($user, $text, [
-            [$this->button($enabled ? 'Выключить' : 'Включить', "ext_stars_toggle:{$toggle}")],
-            [$this->button('Настройки бота', 'settings')],
-            [$this->button('К платёжным системам', 'ext_cfg')],
+            [$this->button($enabled ? '🔴 Выключить' : '🟢 Включить', "ext_stars_toggle:{$toggle}")],
+            [$this->button('⚙️ Настройки бота', 'settings')],
+            [$this->button('← К платёжным системам', 'ext_cfg')],
         ]);
     }
 
@@ -148,11 +148,11 @@ trait CheckoutAdministration
             $text .= "\n\n".$notice;
         }
         $toggle = $enabled ? 'off' : 'on';
-        $buttons = [[$this->button($enabled ? 'Выключить' : 'Включить', "ext_toggle:test.{$toggle}")]];
+        $buttons = [[$this->button($enabled ? '🔴 Выключить' : '🟢 Включить', "ext_toggle:test.{$toggle}")]];
         if ($this->hasTestAccess($user)) {
-            $buttons[] = [$this->button('Сбросить мой тестовый доступ', 'ext_test_reset')];
+            $buttons[] = [$this->button('♻️ Сбросить мой тестовый доступ', 'ext_test_reset')];
         }
-        $buttons[] = [$this->button('К платёжным системам', 'ext_cfg')];
+        $buttons[] = [$this->button('← К платёжным системам', 'ext_cfg')];
         $this->send($user, $text, $buttons);
     }
 
@@ -197,17 +197,17 @@ trait CheckoutAdministration
             'manual' => 'Покупатель вводит номер перевода на сайте. Проверяйте поступление в банке и подтверждайте заказ в кабинете курса.',
             default => 'Подключите уведомления об успешной оплате. Адрес передаётся при выставлении счёта, если провайдер его принимает.',
         };
-        $buttons = [[$this->button($provider === 'manual' ? 'Реквизиты' : 'Ключи подключения', "ext_connect:{$provider}")]];
+        $buttons = [[$this->button($provider === 'manual' ? '📋 Реквизиты' : '🔑 Ключи подключения', "ext_connect:{$provider}")]];
         if (isset($providers[$provider])) {
             $toggle = $providers[$provider] ? 'off' : 'on';
-            $buttons[] = [$this->button($providers[$provider] ? 'Выключить' : 'Включить', "ext_toggle:{$provider}.{$toggle}")];
+            $buttons[] = [$this->button($providers[$provider] ? '🔴 Выключить' : '🟢 Включить', "ext_toggle:{$provider}.{$toggle}")];
         }
         $backAction = match (true) {
             $provider === 'manual' => 'ext_cfg',
             in_array($provider, GoodmanGateways::CRYPTO, true) => 'ext_cat:crypto',
             default => 'ext_cat:services',
         };
-        $backLabel = $backAction === 'ext_cfg' ? 'К платёжным системам' : 'Назад к списку';
+        $backLabel = $backAction === 'ext_cfg' ? '← К платёжным системам' : '← Назад к списку';
         $buttons[] = [$this->button($backLabel, $backAction)];
         $this->send($user, $text."\n\n".$details, $buttons);
     }
@@ -226,7 +226,7 @@ trait CheckoutAdministration
         if ($provider !== 'manual' && $provider !== 'tochka') {
             $prompt .= "\nЯ удалю сообщение с ключами после получения.";
         }
-        $this->send($user, $prompt, [[$this->button('Отмена', "ext_detail:{$provider}")]]);
+        $this->send($user, $prompt, [[$this->button('❌ Отмена', "ext_detail:{$provider}")]]);
     }
 
     private function saveCheckoutCredentials(int $user, array $session, string $text, ?int $messageId): void
@@ -282,8 +282,8 @@ trait CheckoutAdministration
             }
             $this->saveSession($user, null);
             $this->send($user, 'Подтвердите доступ к интернет-эквайрингу Точки в браузере.', [
-                [['text' => 'Войти в Точку', 'url' => $url]],
-                [$this->button('К настройкам Точки', 'ext_detail:tochka')],
+                [['text' => '🏦 Войти в Точку', 'url' => $url]],
+                [$this->button('← К настройкам Точки', 'ext_detail:tochka')],
             ]);
 
             return;
@@ -399,7 +399,7 @@ trait CheckoutAdministration
             if ($cents !== null) {
                 $prices[] = GoodmanCheckout::textAmount($cents).' '.$currency;
             }
-            $buttons[] = [$this->button("Цена {$currency}", "ext_currency:{$id}.{$currency}")];
+            $buttons[] = [$this->button("💵 Цена {$currency}", "ext_currency:{$id}.{$currency}")];
         }
         foreach (GoodmanGateways::CATALOG as $provider => $field) {
             $configured = $this->checkout->courseProduct($id, $provider) !== null;
@@ -418,8 +418,8 @@ trait CheckoutAdministration
         }
         $this->send($user, $text, [
             ...$buttons,
-            [$this->button('Платёжные системы', 'ext_cfg'), $this->button('Заказы с сайта', "ext_orders:{$id}.0")],
-            [$this->button('К курсу', "admin_course:{$id}")],
+            [$this->button('💳 Платёжные системы', 'ext_cfg'), $this->button('🧾 Заказы с сайта', "ext_orders:{$id}.0")],
+            [$this->button('← К курсу', "admin_course:{$id}")],
         ]);
     }
 
@@ -436,7 +436,7 @@ trait CheckoutAdministration
         $current = $saved === null ? '' : "\nСейчас привязан {$saved}.";
         $this->saveSession($user, ['type' => 'checkout_product', 'course' => $course, 'provider' => $provider]);
         $this->send($user, "Введите {$field}. Введите 0, чтобы убрать привязку.{$current}", [
-            [$this->button('Отмена', "ext_course:{$course}")],
+            [$this->button('❌ Отмена', "ext_course:{$course}")],
         ]);
     }
 
@@ -471,7 +471,7 @@ trait CheckoutAdministration
         }
         $this->saveSession($user, ['type' => 'checkout_price', 'course' => $course, 'currency' => $currency]);
         $this->send($user, "Введите стоимость на сайте в {$currency}, например 29.90. Введите 0, чтобы убрать эту цену.", [
-            [$this->button('Отмена', "ext_course:{$course}")],
+            [$this->button('❌ Отмена', "ext_course:{$course}")],
         ]);
     }
 
@@ -519,7 +519,7 @@ trait CheckoutAdministration
             };
             $buttons[] = [$this->button("#{$order['id']} · {$label} · {$state}", "ext_order:{$order['id']}")];
         }
-        $back = [$this->button('Веб-продажи курса', "ext_course:{$course}")];
+        $back = [$this->button('← Веб-продажи курса', "ext_course:{$course}")];
         $this->send($user, $orders ? 'Заказы с сайта' : 'На этой странице пока нет заказов.',
             $this->pages($user, $buttons, "ext_orders:{$course}.", $page, count($orders) === $limit, $back));
     }
@@ -530,10 +530,10 @@ trait CheckoutAdministration
         if (! $order) {
             return;
         }
-        $back = [$this->button('К заказам', "ext_orders:{$order['course_id']}.0")];
+        $back = [$this->button('← К заказам', "ext_orders:{$order['course_id']}.0")];
         if ($action === 'ext_revoke' && $order['state'] === 'paid') {
             $this->send($user, "Отозвать доступ по заказу #{$id}? Возврат денег оформляется у платёжного провайдера.", [
-                [$this->button('Подтвердить отзыв', "ext_confirm:{$id}")], $back,
+                [$this->button('⚠️ Подтвердить отзыв', "ext_confirm:{$id}")], $back,
             ]);
 
             return;
@@ -552,7 +552,7 @@ trait CheckoutAdministration
                 $approve = $action === 'ext_manual_ok';
                 $message = $approve ? 'Вы проверили поступление указанной суммы у себя в банке?' : 'Отклонить этот перевод?';
                 $confirm = $approve ? "ext_manual_paid:{$id}" : "ext_manual_reject:{$id}";
-                $this->send($user, $message, [[$this->button('Подтверждаю', $confirm)], $back]);
+                $this->send($user, $message, [[$this->button('✅ Подтверждаю', $confirm)], $back]);
 
                 return;
             }
@@ -568,11 +568,11 @@ trait CheckoutAdministration
         };
         $text = "Заказ #{$id}\n{$order['course_title']}\n{$payment}\n".$this->externalState($order['state']);
         $text .= $order['claimed_by'] === null ? "\nДоступ ещё не активирован." : "\nTelegram ID покупателя: {$order['claimed_by']}";
-        $buttons = $order['state'] === 'paid' ? [[$this->button('Отозвать доступ', "ext_revoke:{$id}")]] : [];
+        $buttons = $order['state'] === 'paid' ? [[$this->button('🚫 Отозвать доступ', "ext_revoke:{$id}")]] : [];
         if ($order['transfer_reference'] !== null) {
             $text .= "\nНомер перевода: ".$order['transfer_reference'];
             if ($order['state'] === 'pending') {
-                $buttons[] = [$this->button('Подтвердить перевод', "ext_manual_ok:{$id}"), $this->button('Отклонить', "ext_manual_no:{$id}")];
+                $buttons[] = [$this->button('✅ Подтвердить перевод', "ext_manual_ok:{$id}"), $this->button('❌ Отклонить', "ext_manual_no:{$id}")];
             }
         }
         $this->send($user, $text, [...$buttons, $back]);

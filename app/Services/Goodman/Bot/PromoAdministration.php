@@ -48,7 +48,7 @@ trait PromoAdministration
             'SELECT * FROM {{read:promo_codes}} ORDER BY id DESC LIMIT ? OFFSET ?',
             [$limit, $page * GoodmanConfig::PAGE],
         )->fetchAll();
-        $buttons = [[$this->button('Создать промокод', 'cb_promo_new')]];
+        $buttons = [[$this->button('➕ Создать промокод', 'cb_promo_new')]];
         foreach (array_slice($promos, 0, GoodmanConfig::PAGE) as $promo) {
             $status = $promo['enabled'] ? '●' : '○';
             $limitText = $promo['max_uses'] ? "{$promo['uses']}/{$promo['max_uses']}" : (string) $promo['uses'];
@@ -63,7 +63,7 @@ trait PromoAdministration
     {
         $this->saveSession($user, ['type' => 'promo', 'step' => 'code']);
         $this->send($user, 'Введите код промокода (латинские буквы, цифры, _ или -, от 2 до 32 символов, например SALE20).', [
-            [$this->button('Отмена', 'cb_promo:0')],
+            [$this->button('❌ Отмена', 'cb_promo:0')],
         ]);
     }
 
@@ -91,7 +91,7 @@ trait PromoAdministration
             }
             $this->saveSession($user, [...$session, 'step' => 'percent', 'code' => $code]);
             $this->send($user, 'Введите размер скидки в процентах (целое число от 1 до 100).', [
-                [$this->button('Отмена', 'cb_promo:0')],
+                [$this->button('❌ Отмена', 'cb_promo:0')],
             ]);
 
             return;
@@ -105,8 +105,8 @@ trait PromoAdministration
             }
             $this->saveSession($user, [...$session, 'step' => 'course', 'percent' => $percent]);
             $this->send($user, 'Отправьте числовой ID курса, на который действует промокод, или выберите «На все курсы».', [
-                [$this->button('На все курсы', 'cb_promo_target:0')],
-                [$this->button('Отмена', 'cb_promo:0')],
+                [$this->button('🌐 На все курсы', 'cb_promo_target:0')],
+                [$this->button('❌ Отмена', 'cb_promo:0')],
             ]);
 
             return;
@@ -119,7 +119,7 @@ trait PromoAdministration
             }
             $this->saveSession($user, [...$session, 'step' => 'max_uses', 'course_id' => (int) $text]);
             $this->send($user, 'Введите максимальное число использований (целое число от 1 до 100000) или 0 для безлимита.', [
-                [$this->button('Отмена', 'cb_promo:0')],
+                [$this->button('❌ Отмена', 'cb_promo:0')],
             ]);
 
             return;
@@ -133,7 +133,7 @@ trait PromoAdministration
             }
             $this->saveSession($user, [...$session, 'step' => 'days', 'max_uses' => $maxUses]);
             $this->send($user, 'Через сколько дней истекает промокод? Введите 0 для бессрочного промокода.', [
-                [$this->button('Отмена', 'cb_promo:0')],
+                [$this->button('❌ Отмена', 'cb_promo:0')],
             ]);
 
             return;
@@ -168,7 +168,7 @@ trait PromoAdministration
         }
         $this->saveSession($user, [...$session, 'step' => 'max_uses', 'course_id' => $course]);
         $this->send($user, 'Введите максимальное число использований (целое число от 1 до 100000) или 0 для безлимита.', [
-            [$this->button('Отмена', 'cb_promo:0')],
+            [$this->button('❌ Отмена', 'cb_promo:0')],
         ]);
     }
 
@@ -191,8 +191,8 @@ trait PromoAdministration
             ."Использований: {$limit}\n"
             ."Действует до: {$expires}";
         $this->send($user, $text, [
-            [$this->button($promo['enabled'] ? 'Выключить' : 'Включить', "cb_promo_toggle:{$id}")],
-            [$this->button('Удалить', "cb_promo_del:{$id}")],
+            [$this->button($promo['enabled'] ? '🔴 Выключить' : '🟢 Включить', "cb_promo_toggle:{$id}")],
+            [$this->button('🗑 Удалить', "cb_promo_del:{$id}")],
             [$this->button('← К промокодам', 'cb_promo:0')],
         ]);
     }

@@ -98,6 +98,9 @@ final class GoodmanTest extends TestCase
             array_map(fn (string $code) => 'set_language:'.$code, array_keys(GoodmanLocale::NAMES)),
             array_column(array_merge(...$keyboard), 'callback_data'),
         );
+        $this->assertSame(array_values(GoodmanLocale::NAMES), array_column(array_merge(...$keyboard), 'text'));
+        $this->assertContains('🇺🇦 Українська', array_column(array_merge(...$keyboard), 'text'));
+        $this->assertContains('🇷🇺 Русский', array_column(array_merge(...$keyboard), 'text'));
         $this->assertCount(11, GoodmanLocale::NAMES);
         $keys = array_keys(require lang_path('ru/goodman.php'));
         foreach (array_keys(GoodmanLocale::NAMES) as $index => $locale) {
@@ -1106,7 +1109,7 @@ final class GoodmanTest extends TestCase
         $pushProject($this->message(55, '👤 Мой аккаунт', 4));
         $accountMsg = Http::recorded(fn ($request) => str_ends_with($request->url(), '/sendMessage') && $request['chat_id'] === 55)->last()[0];
         $this->assertStringContainsString('Telegram ID: 55', $accountMsg['text']);
-        $this->assertStringContainsString('Язык: Русский', $accountMsg['text']);
+        $this->assertStringContainsString('Язык: 🇷🇺 Русский', $accountMsg['text']);
         $this->assertStringContainsString('Часовой пояс: UTC', $accountMsg['text']);
         $this->assertStringContainsString('Почта: Не указана', $accountMsg['text']);
         $this->assertSame('language', $accountMsg['reply_markup']['inline_keyboard'][0][0]['callback_data']);

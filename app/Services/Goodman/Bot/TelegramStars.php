@@ -406,7 +406,7 @@ trait TelegramStars
         }
         $text = "Поступило {$totals['stars']} ⭐ за {$totals['count']} оплат.";
         $this->send($user, $text,
-            $this->pages($user, $buttons, "sales:{$id}.", $page, count($payments) === $limit, [$this->button('К курсу', "admin_course:{$id}")]));
+            $this->pages($user, $buttons, "sales:{$id}.", $page, count($payments) === $limit, [$this->button('← К курсу', "admin_course:{$id}")]));
     }
 
     private function refund(int $user, int $id, bool $confirmed): void
@@ -418,14 +418,14 @@ trait TelegramStars
         if (! $payment) {
             return;
         }
-        $buttons = [[$this->button('К платежам', "sales:{$payment['course_id']}.0")]];
+        $buttons = [[$this->button('← К платежам', "sales:{$payment['course_id']}.0")]];
         if ($payment['refunded_at']) {
             $this->send($user, "Платёж #{$id} уже возвращён.", $buttons);
 
             return;
         }
         if (! $confirmed) {
-            array_unshift($buttons, [$this->button("Подтвердить возврат {$payment['stars']} ⭐", "refund_confirm:{$id}")]);
+            array_unshift($buttons, [$this->button("↩️ Подтвердить возврат {$payment['stars']} ⭐", "refund_confirm:{$id}")]);
             $this->send($user, "Вернуть платёж #{$id} ученику {$payment['user_id']} и отозвать доступ по этой оплате?", $buttons);
 
             return;

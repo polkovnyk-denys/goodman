@@ -44,7 +44,7 @@ trait GiftsAndDonations
             .'Покупатели смогут оплатить курс в подарок через Telegram Stars, веб-кассу или тестовый режим и получить ссылку ?start=gift_... для передачи получателю.';
         $toggle = $enabled ? 'off' : 'on';
         $this->send($user, $text, [
-            [$this->button($enabled ? 'Выключить' : 'Включить', "cb_gift_toggle:{$toggle}")],
+            [$this->button($enabled ? '🔴 Выключить' : '🟢 Включить', "cb_gift_toggle:{$toggle}")],
             [$this->button('← Назад', 'cb_menu')],
         ]);
     }
@@ -74,8 +74,8 @@ trait GiftsAndDonations
         }
         $toggle = $enabled ? 'off' : 'on';
         $this->send($user, $text, [
-            [$this->button($enabled ? 'Выключить' : 'Включить', "cb_donate_toggle:{$toggle}")],
-            [$this->button('Настроить суммы ⭐', 'cb_donate_amounts')],
+            [$this->button($enabled ? '🔴 Выключить' : '🟢 Включить', "cb_donate_toggle:{$toggle}")],
+            [$this->button('💰 Настроить суммы ⭐', 'cb_donate_amounts')],
             [$this->button('← Назад', 'cb_menu')],
         ]);
     }
@@ -93,7 +93,7 @@ trait GiftsAndDonations
     {
         $this->saveSession($user, ['type' => 'donate_amounts']);
         $this->send($user, 'Отправьте от 1 до 6 сумм в ⭐ через запятую (например: 50, 100, 250, 500).', [
-            [$this->button('Отмена', 'cb_donate')],
+            [$this->button('❌ Отмена', 'cb_donate')],
         ]);
     }
 

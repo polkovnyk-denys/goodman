@@ -358,21 +358,21 @@ trait SupportDesk
         $limit = GoodmanConfig::PAGE + 1;
         $agents = $this->query('SELECT user_id FROM {{read:support_agents}} ORDER BY user_id LIMIT ? OFFSET ?',
             [$limit, $page * GoodmanConfig::PAGE])->fetchAll(PDO::FETCH_COLUMN);
-        $buttons = [[$this->button('Добавить сотрудника', 'support_add')]];
+        $buttons = [[$this->button('➕ Добавить сотрудника', 'support_add')]];
         foreach (array_slice($agents, 0, GoodmanConfig::PAGE) as $agent) {
-            $buttons[] = [$this->button("Убрать сотрудника {$agent}", "support_remove:{$agent}")];
+            $buttons[] = [$this->button("➖ Убрать сотрудника {$agent}", "support_remove:{$agent}")];
         }
         $text = 'Команда поддержки. Сотрудники видят обращения этого бота и могут отвечать ученикам. '
             .'После добавления сотруднику нужно открыть бота проекта и отправить /start. Для входящих обращений используйте /tickets.';
         $this->send($user, $text, $this->pages($user, $buttons, 'support_team:', $page, count($agents) === $limit,
-            [$this->button('Кабинет автора', 'admin:0')]));
+            [$this->button('⚙️ Кабинет автора', 'admin:0')]));
     }
 
     private function beginSupportAgent(int $user): void
     {
         $this->saveSession($user, ['type' => 'support_agent']);
         $this->send($user, 'Отправьте числовой Telegram ID сотрудника. Он может узнать его через /id в боте.', [
-            [$this->button('Отмена', 'support_team:0')],
+            [$this->button('❌ Отмена', 'support_team:0')],
         ]);
     }
 

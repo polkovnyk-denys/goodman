@@ -286,10 +286,10 @@ trait CustomerCourses
         }
         if (in_array($user, $this->admins, true)) {
             $this->saveSession($user, null);
-            $buttons[] = [$this->button('Кабинет автора', 'admin:0')];
+            $buttons[] = [$this->button('⚙️ Кабинет автора', 'admin:0')];
             if ($this->allowProjects) {
-                $buttons[] = [$this->button('Подключённые боты', 'projects')];
-                $buttons[] = [$this->button('Объявления авторам', 'announcements')];
+                $buttons[] = [$this->button('🤖 Подключённые боты', 'projects')];
+                $buttons[] = [$this->button('📢 Объявления авторам', 'announcements')];
             }
         }
         if ($this->control === null && $this->canHandleTickets($user)) {
