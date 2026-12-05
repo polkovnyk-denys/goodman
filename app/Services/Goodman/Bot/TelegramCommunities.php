@@ -11,7 +11,7 @@ trait TelegramCommunities
 {
     private function validateChat(string $chat): string
     {
-        if (! preg_match('/^(?:-[1-9][0-9]{1,17}|@[A-Za-z0-9_]{4,32})$/D', $chat)) {
+        if (! $this->hasBot() || ! preg_match('/^(?:-[1-9][0-9]{1,17}|@[A-Za-z0-9_]{4,32})$/D', $chat)) {
             return '';
         }
         try {

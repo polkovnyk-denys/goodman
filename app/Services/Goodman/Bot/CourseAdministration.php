@@ -133,7 +133,18 @@ trait CourseAdministration
         if ($this->project !== null) {
             $buttons[] = [$this->button($this->adminUi($user, 'btn_disconnect'), 'disconnect')];
         }
-        $this->send($user, $this->adminUi($user, 'admin_cabinet_title'),
+        $text = $this->adminUi($user, 'admin_cabinet_title');
+        if ($this->project !== null) {
+            if (! $this->hasBot()) {
+                $header = $this->adminUi($user, 'project_header_no_bot', ['name' => $this->projectTitle()]);
+            } elseif (($this->projectMeta['name'] ?? '') !== '') {
+                $header = $this->adminUi($user, 'project_header_bot', ['name' => $this->projectTitle(), 'username' => $this->botUsername()]);
+            } else {
+                $header = '🤖 @'.$this->botUsername();
+            }
+            $text = "{$header}\n\n{$text}";
+        }
+        $this->send($user, $text,
             $this->pages($user, $buttons, 'admin:', $page, count($courses) === $limit, [$this->button($this->adminUi($user, 'btn_home'), 'menu')], true));
     }
 
@@ -235,8 +246,18 @@ trait CourseAdministration
 
             return;
         }
-        $me = ($this->api)('getMe');
-        $this->send($user, $this->adminUi($user, 'course_share', ['url' => "https://t.me/{$me['username']}?start=course_{$id}"]), [
+        if (! $this->hasBot()) {
+            $this->sendBotRequired($user, "admin_course:{$id}");
+
+            return;
+        }
+        $username = $this->botUsername();
+        if ($username === '') {
+            $this->sendBotRequired($user, "admin_course:{$id}");
+
+            return;
+        }
+        $this->send($user, $this->adminUi($user, 'course_share', ['url' => "https://t.me/{$username}?start=course_{$id}"]), [
             [$this->button($this->adminUi($user, 'btn_to_course'), "admin_course:{$id}")],
         ]);
     }

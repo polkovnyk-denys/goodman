@@ -142,7 +142,11 @@ final class LegacyImporter
         $rows = [];
         $count = 0;
         while ($row = $query->fetch()) {
-            $rows[] = $store === null ? $row : ['store_id' => $store] + $row;
+            $item = $store === null ? $row : ['store_id' => $store] + $row;
+            if ($table === 'projects' && ! array_key_exists('bot_id', $item)) {
+                $item['bot_id'] = ($item['token'] ?? '') !== '' ? $item['id'] : null;
+            }
+            $rows[] = $item;
             if (count($rows) === 100) {
                 DB::table('goodman_'.$table)->insert($rows);
                 $count += count($rows);

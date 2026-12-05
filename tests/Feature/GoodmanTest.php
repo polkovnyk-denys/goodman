@@ -230,6 +230,24 @@ final class GoodmanTest extends TestCase
         }
     }
 
+    public function test_import_backfills_bot_id_for_legacy_projects(): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'goodman-import-projects-');
+        $projectsFile = $file.'.projects';
+        try {
+            new PDO('sqlite:'.$file);
+            $projects = new PDO('sqlite:'.$projectsFile);
+            $projects->exec('CREATE TABLE projects (id INTEGER PRIMARY KEY, username TEXT, token TEXT, route TEXT, secret TEXT, enabled INTEGER)');
+            $projects->exec("INSERT INTO projects VALUES (555, 'legacy_bot', 'encrypted_token', 'abc123', 'sec', 1)");
+            $projects = null;
+            (new LegacyImporter)->import($file);
+            $this->assertDatabaseHas('goodman_projects', ['id' => 555, 'bot_id' => 555, 'name' => null, 'username' => 'legacy_bot', 'enabled' => 1]);
+        } finally {
+            @unlink($projectsFile);
+            @unlink($file);
+        }
+    }
+
     public function test_stars_purchase_schedules_message_and_support_reply_is_delivered(): void
     {
         $this->course(0, 1);
@@ -1212,15 +1230,21 @@ final class GoodmanTest extends TestCase
             && ($request['reply_markup']['keyboard'][0][0]['text'] ?? null) === '🗓️ Тарифные планы');
 
         $push($this->telegramCallback(77, 'connect_project', 4));
-        $push($this->message(77, '888:self_service_bot_token', 5));
-        $project = DB::table('goodman_projects')->where('id', 888)->first();
+        $push($this->message(77, 'Школа 77', 5));
+        $project = DB::table('goodman_projects')->where('name', 'Школа 77')->first();
         $this->assertNotNull($project);
-        $this->assertDatabaseHas('goodman_project_owners', ['project_id' => 888, 'user_id' => 77]);
+        $this->assertNull($project->bot_id);
+        $push($this->telegramCallback(77, "p{$project->id}|connect_bot", 6));
+        $push($this->message(77, '888:self_service_bot_token', 7));
+        $project = DB::table('goodman_projects')->where('id', $project->id)->first();
+        $this->assertSame(888, (int) $project->bot_id);
+        $this->assertDatabaseHas('goodman_project_owners', ['project_id' => $project->id, 'user_id' => 77]);
 
-        $push($this->message(77, '/start', 6));
+        $push($this->message(77, '/start', 8));
         Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
             && $request['chat_id'] === 77
-            && str_contains($request['text'], '🗂 Проекты'));
+            && str_contains($request['text'], '🗂 Проекты')
+            && ($request['reply_markup']['inline_keyboard'][0][0]['text'] ?? null) === '🗂 Школа 77');
 
         $this->postJson('/api/goodman/telegram?project='.$project->route, $this->message(91, '/start', 1), [
             'X-Telegram-Bot-Api-Secret-Token' => $project->secret,
@@ -1277,49 +1301,57 @@ final class GoodmanTest extends TestCase
         $this->assertSame(['🌐 Language', '🌐 Time zone'], array_column($accountScreen['reply_markup']['inline_keyboard'][0], 'text'));
 
         $push($this->telegramCallback(301, 'connect_project', 4));
+        $this->assertStringContainsString('Enter a project name', $lastFor(301)['text']);
+        $push($this->message(301, 'Intl School', 5));
+        $projectId = (int) DB::table('goodman_projects')->where('name', 'Intl School')->value('id');
+        $this->assertGreaterThan(0, $projectId);
+        $this->assertStringContainsString('Intl School', $lastFor(301)['text']);
+
+        $push($this->telegramCallback(301, "p{$projectId}|connect_bot", 6));
         $this->assertStringContainsString('@BotFather', $lastFor(301)['text']);
-        $push($this->message(301, '995:intl_seller_bot_token', 5));
+        $push($this->message(301, '995:intl_seller_bot_token', 7));
         $connectedScreen = $lastFor(301);
         $this->assertSame(GoodmanLocale::adminText('en', 'connect_success', ['username' => 'intl_seller_bot']), $connectedScreen['text']);
         $this->assertStringContainsString('Bot @intl_seller_bot connected.', $connectedScreen['text']);
         $this->assertSame('⚙️ Manage bot', $connectedScreen['reply_markup']['inline_keyboard'][0][0]['text'] ?? null);
 
-        $push($this->telegramCallback(301, 'p995|admin:0', 6));
+        $push($this->telegramCallback(301, "p{$projectId}|admin:0", 8));
         $cabinet = $lastFor(301);
-        $this->assertSame(GoodmanLocale::adminText('en', 'admin_cabinet_title'), $cabinet['text']);
+        $this->assertStringContainsString(GoodmanLocale::adminText('en', 'project_header_bot', ['name' => 'Intl School', 'username' => 'intl_seller_bot']), $cabinet['text']);
+        $this->assertStringContainsString(GoodmanLocale::adminText('en', 'admin_cabinet_title'), $cabinet['text']);
         $this->assertStringContainsString('Creator studio', $cabinet['text']);
         $this->assertStringContainsString('Courses —', $cabinet['text']);
         $this->assertStringContainsString('Telegram Stars', $cabinet['text']);
         $this->assertSame(['🤖 Chat-bot', '💳 Payment systems'], array_column($cabinet['reply_markup']['inline_keyboard'][1], 'text'));
 
-        $push($this->telegramCallback(301, 'p995|cb_menu', 7));
+        $push($this->telegramCallback(301, "p{$projectId}|cb_menu", 9));
         $this->assertStringContainsString('Manage bots, messages, traffic, protection, and monetization.', $lastFor(301)['text']);
 
-        $push($this->telegramCallback(301, 'p995|cb_lang_set:es', 8));
+        $push($this->telegramCallback(301, "p{$projectId}|cb_lang_set:es", 10));
         $sellingLangScreen = $lastFor(301);
         $this->assertStringContainsString('🌐 Course selling language', $sellingLangScreen['text']);
         $this->assertStringContainsString('🇪🇸 Español (es)', $sellingLangScreen['text']);
 
-        $push($this->telegramCallback(301, 'p995|ext_cfg', 9));
+        $push($this->telegramCallback(301, "p{$projectId}|ext_cfg", 11));
         $this->assertStringContainsString('Payment systems', $lastFor(301)['text']);
 
-        $push($this->telegramCallback(301, 'p995|cb_msgs:menu', 10));
+        $push($this->telegramCallback(301, "p{$projectId}|cb_msgs:menu", 12));
         $this->assertStringContainsString('✉️ Bot messages', $lastFor(301)['text']);
 
-        $push($this->telegramCallback(301, 'p995|new_course', 11));
+        $push($this->telegramCallback(301, "p{$projectId}|new_course", 13));
         $this->assertSame('Course title, 1 to 40 characters.', $lastFor(301)['text']);
 
-        $push($this->telegramCallback(301, 'acc_lang_set:km', 12));
+        $push($this->telegramCallback(301, 'acc_lang_set:km', 14));
         $this->assertDatabaseHas('goodman_platform_authors', ['user_id' => 301, 'lang' => 'km']);
         Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
             && $request['chat_id'] === 301
             && ($request['reply_markup']['keyboard'][0][0]['text'] ?? null) === '🗂️ គម្រោងរបស់ខ្ញុំ');
 
-        $push($this->message(301, '👤 គណនីរបស់ខ្ញុំ', 13));
+        $push($this->message(301, '👤 គណនីរបស់ខ្ញុំ', 15));
         $this->assertStringContainsString('👤 គណនីរបស់ខ្ញុំ', $lastFor(301)['text']);
 
-        $push($this->telegramCallback(301, 'p995|admin:0', 14));
-        $this->assertSame(GoodmanLocale::adminText('km', 'admin_cabinet_title'), $lastFor(301)['text']);
+        $push($this->telegramCallback(301, "p{$projectId}|admin:0", 16));
+        $this->assertStringContainsString(GoodmanLocale::adminText('km', 'admin_cabinet_title'), $lastFor(301)['text']);
 
         foreach (array_keys(GoodmanLocale::NAMES) as $locale) {
             $connected = GoodmanLocale::adminText($locale, 'connect_success', ['username' => 'bot']);
@@ -1350,17 +1382,21 @@ final class GoodmanTest extends TestCase
         $push($this->message(302, '/start', 1));
         $push($this->telegramCallback(302, 'set_language:uk', 2));
         $push($this->telegramCallback(302, 'connect_project', 3));
-        $push($this->message(302, '996:existing_hook_token_secret', 4));
+        $push($this->message(302, 'Школа з вебхуком', 4));
+        $projectId = (int) DB::table('goodman_projects')->where('name', 'Школа з вебхуком')->value('id');
+        $push($this->telegramCallback(302, "p{$projectId}|connect_bot", 5));
+        $push($this->message(302, '996:existing_hook_token_secret', 6));
 
-        $this->assertDatabaseMissing('goodman_projects', ['id' => 996]);
+        $this->assertDatabaseHas('goodman_projects', ['id' => $projectId, 'bot_id' => null]);
         $warning = $lastFor(302);
         $this->assertSame(GoodmanLocale::adminText('uk', 'connect_has_webhook'), $warning['text']);
         $this->assertStringContainsString('https://api.telegram.org/bot<TOKEN>/deleteWebhook', $warning['text']);
         $this->assertTrue($warning['link_preview_options']['is_disabled'] ?? false);
-        $this->assertSame('projects', $warning['reply_markup']['inline_keyboard'][0][0]['callback_data'] ?? null);
+        $this->assertSame("p{$projectId}|admin:0", $warning['reply_markup']['inline_keyboard'][0][0]['callback_data'] ?? null);
+        $this->assertSame('projects', $warning['reply_markup']['inline_keyboard'][1][0]['callback_data'] ?? null);
 
-        $push($this->message(302, '996:existing_hook_token_secret', 5));
-        $this->assertDatabaseHas('goodman_projects', ['id' => 996, 'enabled' => 1]);
+        $push($this->message(302, '996:existing_hook_token_secret', 7));
+        $this->assertDatabaseHas('goodman_projects', ['id' => $projectId, 'bot_id' => 996, 'enabled' => 1]);
         $this->assertSame(
             GoodmanLocale::adminText('uk', 'connect_success', ['username' => 'existing_hook_bot']),
             $lastFor(302)['text'],
@@ -1370,6 +1406,135 @@ final class GoodmanTest extends TestCase
             $text = GoodmanLocale::adminText($locale, 'connect_has_webhook');
             $this->assertStringContainsString('https://api.telegram.org/bot<TOKEN>/deleteWebhook', $text);
             $this->assertStringContainsString('{"ok":true}', $text);
+        }
+    }
+
+    public function test_named_project_can_be_created_used_without_bot_renamed_and_relinked(): void
+    {
+        config(['goodman.webhook_url' => 'https://goodman.test/api/goodman/telegram']);
+        Http::swap(new Factory);
+        Http::fake([
+            'api.telegram.org/bot997:*/getMe' => Http::response(['ok' => true, 'result' => ['id' => 997, 'username' => 'first_project_bot']]),
+            'api.telegram.org/bot998:*/getMe' => Http::response(['ok' => true, 'result' => ['id' => 998, 'username' => 'second_project_bot']]),
+            'api.telegram.org/*/getWebhookInfo' => Http::response(['ok' => true, 'result' => ['url' => '']]),
+            'api.telegram.org/*' => Http::response(['ok' => true, 'result' => true]),
+        ]);
+        $headers = ['X-Telegram-Bot-Api-Secret-Token' => config('goodman.webhook_secret')];
+        $push = fn (array $update) => $this->postJson('/api/goodman/telegram', $update, $headers)->assertNoContent();
+        $lastFor = fn (int $chatId) => Http::recorded(
+            fn ($request) => str_ends_with($request->url(), '/sendMessage') && $request['chat_id'] === $chatId,
+        )->last()[0];
+
+        $push($this->message(401, '/start', 1));
+        $push($this->telegramCallback(401, 'set_language:ru', 2));
+        $push($this->telegramCallback(401, 'connect_project', 3));
+        $push($this->message(401, 'Дизайн-школа', 4));
+
+        $project = DB::table('goodman_projects')->where('name', 'Дизайн-школа')->first();
+        $this->assertNotNull($project);
+        $this->assertNull($project->bot_id);
+        $this->assertSame(1, (int) $project->enabled);
+        $projectId = (int) $project->id;
+
+        $createdScreen = $lastFor(401);
+        $this->assertSame(GoodmanLocale::adminText('ru', 'project_created', ['name' => 'Дизайн-школа']), $createdScreen['text']);
+        $this->assertSame("p{$projectId}|connect_bot", $createdScreen['reply_markup']['inline_keyboard'][0][0]['callback_data'] ?? null);
+        $this->assertSame("p{$projectId}|admin:0", $createdScreen['reply_markup']['inline_keyboard'][1][0]['callback_data'] ?? null);
+
+        $push($this->telegramCallback(401, 'projects', 5));
+        $this->assertSame('🗂 Дизайн-школа', $lastFor(401)['reply_markup']['inline_keyboard'][0][0]['text'] ?? null);
+
+        $push($this->telegramCallback(401, "p{$projectId}|admin:0", 6));
+        $cabinet = $lastFor(401);
+        $this->assertStringContainsString(GoodmanLocale::adminText('ru', 'project_header_no_bot', ['name' => 'Дизайн-школа']), $cabinet['text']);
+        $this->assertStringContainsString(GoodmanLocale::adminText('ru', 'admin_cabinet_title'), $cabinet['text']);
+
+        // Author can create courses and text lessons before connecting a bot.
+        $push($this->telegramCallback(401, "p{$projectId}|new_course", 7));
+        foreach (['Курс без бота', 'Описание', '0', '30'] as $index => $value) {
+            $push($this->message(401, $value, 8 + $index));
+        }
+        $this->assertDatabaseHas('goodman_courses', ['store_id' => $projectId, 'id' => 1, 'title' => 'Курс без бота']);
+
+        // Bot-dependent actions fail gracefully with a prompt to connect a bot.
+        $push($this->telegramCallback(401, "p{$projectId}|cb_sub_add", 12));
+        $this->assertSame(GoodmanLocale::adminText('ru', 'bot_required_for_action'), $lastFor(401)['text']);
+        $push($this->telegramCallback(401, "p{$projectId}|new_lesson:1", 13));
+        $push($this->message(401, 'Урок 1', 14));
+        $push($this->message(401, '0', 15));
+        $push([
+            'update_id' => 16,
+            'message' => [
+                'message_id' => 16,
+                'photo' => [['file_id' => 'ctrl_photo_id']],
+                'chat' => ['id' => 401, 'type' => 'private'],
+                'date' => time(),
+            ],
+        ]);
+        $this->assertSame(GoodmanLocale::adminText('ru', 'bot_required_for_media'), $lastFor(401)['text']);
+        $push($this->message(401, 'Текстовый урок без бота', 17));
+        $this->assertDatabaseHas('goodman_lessons', ['store_id' => $projectId, 'course_id' => 1, 'title' => 'Урок 1', 'body' => 'Текстовый урок без бота']);
+        $push($this->telegramCallback(401, "p{$projectId}|publish:1", 18));
+        $this->assertDatabaseHas('goodman_courses', ['store_id' => $projectId, 'id' => 1, 'published' => 1]);
+        $push($this->telegramCallback(401, "p{$projectId}|share:1", 19));
+        $this->assertSame(GoodmanLocale::adminText('ru', 'bot_required_for_action'), $lastFor(401)['text']);
+
+        // Manage project name & bot inside "Чат-бот -> Чат-боты".
+        $push($this->telegramCallback(401, "p{$projectId}|cb_bots", 20));
+        $botsEmpty = $lastFor(401);
+        $this->assertSame(GoodmanLocale::adminText('ru', 'cb_bots_project_empty', ['name' => 'Дизайн-школа']), $botsEmpty['text']);
+        $this->assertSame("p{$projectId}|connect_bot", $botsEmpty['reply_markup']['inline_keyboard'][0][0]['callback_data'] ?? null);
+        $this->assertSame("p{$projectId}|rename_project", $botsEmpty['reply_markup']['inline_keyboard'][1][0]['callback_data'] ?? null);
+
+        $push($this->telegramCallback(401, "p{$projectId}|rename_project", 21));
+        $push($this->message(401, 'Школа UX/UI', 22));
+        $this->assertSame(GoodmanLocale::adminText('ru', 'project_renamed', ['name' => 'Школа UX/UI']), $lastFor(401)['text']);
+        $push($this->telegramCallback(401, 'projects', 23));
+        $this->assertSame('🗂 Школа UX/UI', $lastFor(401)['reply_markup']['inline_keyboard'][0][0]['text'] ?? null);
+
+        // Connect bot 997 to the project.
+        $push($this->telegramCallback(401, "p{$projectId}|connect_bot", 24));
+        $push($this->message(401, '997:first_bot_secret_token', 25));
+        $this->assertDatabaseHas('goodman_projects', ['id' => $projectId, 'name' => 'Школа UX/UI', 'bot_id' => 997, 'username' => 'first_project_bot', 'enabled' => 1]);
+        $this->artisan("goodman:webhook --project={$projectId}")->assertSuccessful();
+        $this->artisan('goodman:webhook --project=997')->assertSuccessful();
+
+        $push($this->telegramCallback(401, "p{$projectId}|share:1", 26));
+        $this->assertStringContainsString('https://t.me/first_project_bot?start=course_1', $lastFor(401)['text']);
+
+        $push($this->telegramCallback(401, "p{$projectId}|cb_bots", 27));
+        $botsConnected = $lastFor(401);
+        $this->assertSame(GoodmanLocale::adminText('ru', 'cb_bots_project_connected', [
+            'name' => 'Школа UX/UI',
+            'username' => 'first_project_bot',
+            'bot_id' => 997,
+        ]), $botsConnected['text']);
+
+        // Disconnecting ONLY the bot keeps the project and its courses active, allowing another bot to connect.
+        $push($this->telegramCallback(401, "p{$projectId}|disconnect_bot", 28));
+        $push($this->telegramCallback(401, "p{$projectId}|disconnect_bot_confirm", 29));
+        $this->assertDatabaseHas('goodman_projects', ['id' => $projectId, 'name' => 'Школа UX/UI', 'bot_id' => null, 'enabled' => 1]);
+        $this->assertDatabaseHas('goodman_courses', ['store_id' => $projectId, 'id' => 1]);
+
+        $push($this->telegramCallback(401, "p{$projectId}|connect_bot", 30));
+        $push($this->message(401, '998:second_bot_secret_token', 31));
+        $this->assertDatabaseHas('goodman_projects', ['id' => $projectId, 'name' => 'Школа UX/UI', 'bot_id' => 998, 'username' => 'second_project_bot', 'enabled' => 1]);
+
+        // Disconnecting the entire project disables it and frees the bot.
+        $push($this->telegramCallback(401, "p{$projectId}|disconnect", 32));
+        $push($this->telegramCallback(401, "p{$projectId}|disconnect_confirm", 33));
+        $this->assertDatabaseHas('goodman_projects', ['id' => $projectId, 'bot_id' => null, 'enabled' => 0]);
+
+        foreach (array_keys(GoodmanLocale::NAMES) as $locale) {
+            foreach ([
+                'project_name_prompt', 'project_name_invalid', 'project_created', 'project_rename_prompt', 'project_renamed',
+                'btn_connect_bot', 'btn_change_bot', 'btn_disconnect_bot', 'btn_rename_project', 'btn_to_bot_settings',
+                'project_header_bot', 'project_header_no_bot', 'connect_bot_busy', 'disconnect_bot_confirm_text',
+                'disconnect_bot_done', 'disconnect_project_confirm_text', 'disconnect_project_done',
+                'bot_required_for_action', 'bot_required_for_media', 'cb_bots_project_connected', 'cb_bots_project_empty',
+            ] as $key) {
+                $this->assertNotSame("goodman_admin.{$key}", GoodmanLocale::adminText($locale, $key));
+            }
         }
     }
 

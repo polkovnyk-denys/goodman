@@ -164,7 +164,7 @@ trait BotMessages
             $buttons[] = [['text' => self::BOT_MESSAGE_SLOTS[$slot], 'url' => $row['url']]];
         }
         $text = ($row['body'] ?? '') !== '' ? $row['body'] : self::BOT_MESSAGE_SLOTS[$slot];
-        if (($row['media_kind'] ?? '') !== '' && ($row['file_id'] ?? '') !== '') {
+        if (($row['media_kind'] ?? '') !== '' && ($row['file_id'] ?? '') !== '' && $this->hasBot()) {
             $this->sendMaterial($user, $row['media_kind'], $row['file_id'], $text, $buttons, protected: false);
 
             return;
@@ -374,7 +374,7 @@ trait BotMessages
         if (($row['url'] ?? '') !== '') {
             $buttons[] = [['text' => GoodmanLocale::text($locale, 'open_link'), 'url' => $row['url']]];
         }
-        if (($row['media_kind'] ?? '') !== '' && ($row['file_id'] ?? '') !== '') {
+        if (($row['media_kind'] ?? '') !== '' && ($row['file_id'] ?? '') !== '' && $this->hasBot()) {
             $this->sendMaterial($user, $row['media_kind'], $row['file_id'], $text, $buttons, protected: false);
 
             return;

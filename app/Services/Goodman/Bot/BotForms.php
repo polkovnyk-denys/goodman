@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services\Goodman\Bot;
 
 use App\Services\Goodman\GoodmanConfig;
-use App\Services\Goodman\Telegram\TelegramError;
 
 trait BotForms
 {
@@ -73,12 +72,9 @@ trait BotForms
         $questions = $this->query('SELECT * FROM {{read:form_questions}} WHERE form_id = ? ORDER BY position, id', [$id])->fetchAll();
         $submissions = (int) $this->query('SELECT COUNT(*) FROM {{read:form_submissions}} WHERE form_id = ?', [$id])->fetchColumn();
         $link = "form_{$id}";
-        try {
-            $username = ($this->api)('getMe')['username'] ?? '';
-            if ($username !== '') {
-                $link = "https://t.me/{$username}?start=form_{$id}";
-            }
-        } catch (TelegramError) {
+        $username = $this->botUsername();
+        if ($username !== '') {
+            $link = "https://t.me/{$username}?start=form_{$id}";
         }
         $status = $this->adminUi($user, $form['enabled'] ? 'form_status_on' : 'form_status_off');
         $text = $this->adminUi($user, 'form_card', [

@@ -200,12 +200,9 @@ trait GiftsAndDonations
     private function sendGiftShare(int $user, string $token): void
     {
         $link = "gift_{$token}";
-        try {
-            $username = ($this->api)('getMe')['username'] ?? '';
-            if ($username !== '') {
-                $link = "https://t.me/{$username}?start=gift_{$token}";
-            }
-        } catch (TelegramError) {
+        $username = $this->botUsername();
+        if ($username !== '') {
+            $link = "https://t.me/{$username}?start=gift_{$token}";
         }
         $buttons = str_starts_with($link, 'https://')
             ? [[['text' => $this->ui($user, 'gift_open_link'), 'url' => $link]]]

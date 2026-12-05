@@ -91,6 +91,13 @@ trait AuthorAccount
         ];
     }
 
+    private function authorInputState(int $user): ?string
+    {
+        $row = $this->query('SELECT input_state FROM goodman_platform_authors WHERE user_id = ?', [$user])->fetch();
+
+        return $row['input_state'] ?? null;
+    }
+
     private function setAuthorInputState(int $user, ?string $state): void
     {
         $this->ensureAuthorProfile($user);
@@ -271,11 +278,22 @@ trait AuthorAccount
         $this->setAuthorInputState($user, null);
         $profile = $this->ensureAuthorProfile($user);
         $projectIds = $this->query(
-            'SELECT p.id, p.username FROM goodman_projects p JOIN goodman_project_owners o ON o.project_id = p.id WHERE p.enabled = 1 AND o.user_id = ? ORDER BY p.id',
+            'SELECT p.id, p.name, p.username FROM goodman_projects p JOIN goodman_project_owners o ON o.project_id = p.id WHERE p.enabled = 1 AND o.user_id = ? ORDER BY p.id',
             [$user],
         )->fetchAll();
         $projectsList = $projectIds !== []
-            ? implode("\n", array_map(static fn (array $p): string => "— @{$p['username']} (store ID: {$p['id']})", $projectIds))
+            ? implode("\n", array_map(static function (array $p): string {
+                $hasName = ($p['name'] ?? '') !== '';
+                $hasBot = ($p['username'] ?? '') !== '';
+                $label = match (true) {
+                    $hasName && $hasBot => "{$p['name']} (@{$p['username']}, store ID: {$p['id']})",
+                    $hasName => "{$p['name']} (store ID: {$p['id']})",
+                    $hasBot => "@{$p['username']} (store ID: {$p['id']})",
+                    default => "#{$p['id']} (store ID: {$p['id']})",
+                };
+
+                return "— {$label}";
+            }, $projectIds))
             : $this->authorUi($user, 'acc_api_no_projects');
 
         $status = ($profile['api_token_preview'] ?? '') !== '' ? $profile['api_token_preview'] : $this->authorUi($user, 'acc_api_not_issued');

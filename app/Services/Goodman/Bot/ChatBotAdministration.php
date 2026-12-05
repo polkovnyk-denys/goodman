@@ -71,10 +71,26 @@ trait ChatBotAdministration
     {
         $this->saveSession($user, null);
         if ($this->project !== null) {
-            $this->send($user, $this->adminUi($user, 'cb_bots_project_text', ['project' => $this->project]), [
-                [$this->button($this->adminUi($user, 'btn_to_bot_list'), 'menu')],
+            if ($this->hasBot()) {
+                $text = $this->adminUi($user, 'cb_bots_project_connected', [
+                    'name' => $this->projectTitle(),
+                    'username' => $this->botUsername(),
+                    'bot_id' => $this->projectMeta['bot_id'] ?? $this->project,
+                ]);
+                $botRow = [
+                    $this->button($this->adminUi($user, 'btn_change_bot'), 'connect_bot'),
+                    $this->button($this->adminUi($user, 'btn_disconnect_bot'), 'disconnect_bot'),
+                ];
+            } else {
+                $text = $this->adminUi($user, 'cb_bots_project_empty', ['name' => $this->projectTitle()]);
+                $botRow = [$this->button($this->adminUi($user, 'btn_connect_bot'), 'connect_bot')];
+            }
+
+            $this->send($user, $text, [
+                $botRow,
+                [$this->button($this->adminUi($user, 'btn_rename_project'), 'rename_project')],
                 [$this->button($this->adminUi($user, 'btn_terms_support'), 'settings')],
-                [$this->button($this->adminUi($user, 'btn_disconnect'), 'disconnect')],
+                [$this->button($this->adminUi($user, 'btn_to_bot_list'), 'menu')],
                 [$this->button($this->adminUi($user, 'btn_back'), 'cb_menu')],
             ]);
 
@@ -233,6 +249,11 @@ trait ChatBotAdministration
 
     private function beginAddRequiredChat(int $user): void
     {
+        if (! $this->hasBot()) {
+            $this->sendBotRequired($user, 'cb_sub');
+
+            return;
+        }
         $this->saveSession($user, ['type' => 'required_chat']);
         $this->send($user, $this->adminUi($user, 'sub_add_prompt'), [
             [$this->button($this->adminUi($user, 'btn_cancel'), 'cb_sub')],
@@ -241,6 +262,11 @@ trait ChatBotAdministration
 
     private function saveRequiredChat(int $user, string $text): void
     {
+        if (! $this->hasBot()) {
+            $this->sendBotRequired($user, 'cb_sub');
+
+            return;
+        }
         $parts = preg_split('/\s+/u', trim($text), 2);
         $target = $parts[0] ?? '';
         $inviteUrl = trim($parts[1] ?? '');
@@ -430,12 +456,9 @@ trait ChatBotAdministration
         )->fetchColumn();
 
         $botLink = "utm_{$link['code']}";
-        try {
-            $username = ($this->api)('getMe')['username'] ?? '';
-            if ($username !== '') {
-                $botLink = "https://t.me/{$username}?start=utm_{$link['code']}";
-            }
-        } catch (TelegramError) {
+        $username = $this->botUsername();
+        if ($username !== '') {
+            $botLink = "https://t.me/{$username}?start=utm_{$link['code']}";
         }
         $target = $link['course_id']
             ? $this->adminUi($user, 'utm_target_course', ['id' => $link['course_id']])

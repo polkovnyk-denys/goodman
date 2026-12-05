@@ -38,32 +38,68 @@ trait ManagesProjects
         return new TelegramApi($token);
     }
 
+    private function hasConnectedBot(array $project): bool
+    {
+        return ($project['token'] ?? '') !== '' && $project['bot_id'] !== null;
+    }
+
+    private function projectDisplayName(array $project): string
+    {
+        if (($project['name'] ?? '') !== '') {
+            return (string) $project['name'];
+        }
+
+        return ($project['username'] ?? '') !== '' ? '@'.$project['username'] : '#'.$project['id'];
+    }
+
+    private function projectButtonLabel(array $project): string
+    {
+        if (($project['name'] ?? '') !== '') {
+            return "🗂 {$project['name']}";
+        }
+
+        return ($project['username'] ?? '') !== '' ? "🤖 @{$project['username']}" : "🗂 #{$project['id']}";
+    }
+
     public function bot(array $project, bool $managed = false): GoodmanBot
     {
-        $api = $this->projectApi($project);
+        $hasBot = $this->hasConnectedBot($project);
+        $api = $hasBot ? $this->projectApi($project) : null;
         $owner = $this->query('SELECT user_id FROM goodman_project_owners WHERE project_id = ?', [$project['id']])->fetchColumn();
         $admins = $owner === false ? $this->admins : [...$this->admins, (int) $owner];
 
         return new GoodmanBot(
             GoodmanDatabase::store((int) $project['id']),
-            $api(...),
+            $api !== null
+                ? $api(...)
+                : static fn (string $method, array $data = []): mixed => throw new TelegramError('Бот проекта не подключён.', 400),
             $admins,
             '',
             '',
             $this->timezone,
             $managed ? ($this->controller)(...) : null,
             $managed ? (int) $project['id'] : null,
-            $managed ? fn (int $user, string $kind, string $file) => $this->controller->transfer($api, $user, $kind, $file) : null,
+            $managed && $api !== null ? fn (int $user, string $kind, string $file) => $this->controller->transfer($api, $user, $kind, $file) : null,
             supportOwners: $owner === false ? $this->admins : [(int) $owner],
-            checkoutConfig: GoodmanConfig::checkout((string) $project['id'], (bool) $project['enabled']),
+            checkoutConfig: GoodmanConfig::checkout((string) $project['id'], (bool) $project['enabled'] && $hasBot),
+            projectMeta: [
+                'id' => (int) $project['id'],
+                'name' => $project['name'] ?? null,
+                'bot_id' => $project['bot_id'] !== null ? (int) $project['bot_id'] : null,
+                'username' => $project['username'] ?? null,
+                'has_bot' => $hasBot,
+            ],
         );
     }
 
     public function configureWebhook(int $id, bool $delete): void
     {
-        $project = $this->checkoutProject((string) $id);
-        if (! $project || ! $project['enabled']) {
-            throw new RuntimeException('Активный проект с таким ID не найден.');
+        $project = $this->query(
+            'SELECT * FROM goodman_projects WHERE enabled = 1 AND (id = ? OR bot_id = ?) ORDER BY id LIMIT 1',
+            [$id, $id],
+        )->fetch();
+        if (! $project || ! $this->hasConnectedBot($project)) {
+            throw new RuntimeException('Активный проект с подключённым ботом не найден.');
         }
         $api = $this->projectApi($project);
         if ($delete) {
@@ -93,9 +129,12 @@ trait ManagesProjects
         if (! $this->enabled() || ! preg_match('/^[a-f0-9]{32}$/D', $route)) {
             return null;
         }
-        $project = $this->query('SELECT * FROM goodman_projects WHERE route = ? AND enabled = 1', [$route])->fetch();
+        $project = $this->query(
+            'SELECT * FROM goodman_projects WHERE route = ? AND enabled = 1 AND bot_id IS NOT NULL AND token IS NOT NULL',
+            [$route],
+        )->fetch();
 
-        return $project && hash_equals($project['secret'], $secret) ? $project : null;
+        return $project && is_string($project['secret']) && hash_equals($project['secret'], $secret) ? $project : null;
     }
 
     private function select(int $user, ?int $project): void
@@ -137,12 +176,12 @@ trait ManagesProjects
         $buttons = [];
         $limit = GoodmanConfig::PAGE + 1;
         $projects = $this->query(
-            'SELECT p.id, p.username FROM goodman_projects p LEFT JOIN goodman_project_owners o ON o.project_id = p.id
+            'SELECT p.id, p.name, p.username FROM goodman_projects p LEFT JOIN goodman_project_owners o ON o.project_id = p.id
              WHERE p.enabled = 1 AND (? = 1 OR o.user_id = ?) ORDER BY p.id LIMIT ? OFFSET ?',
             [(int) $this->platformAdmin($user), $user, $limit, $page * GoodmanConfig::PAGE],
         )->fetchAll();
         foreach (array_slice($projects, 0, GoodmanConfig::PAGE) as $project) {
-            $buttons[] = [['text' => "🤖 @{$project['username']}", 'callback_data' => "p{$project['id']}|admin:0"]];
+            $buttons[] = [['text' => $this->projectButtonLabel($project), 'callback_data' => "p{$project['id']}|admin:0"]];
         }
         $buttons[] = [['text' => $this->authorUi($user, 'btn_add'), 'callback_data' => 'connect_project']];
 
@@ -163,7 +202,31 @@ trait ManagesProjects
         $this->send($user, $this->authorUi($user, 'projects_screen'), $buttons);
     }
 
-    private function begin(int $user): void
+    private function createStoreId(): int
+    {
+        $store = DB::table('goodman_stores')->where('id', 0);
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            $store->update(['id' => 0]);
+        } else {
+            $store->lockForUpdate()->first();
+        }
+        $id = 1 + (int) DB::table('goodman_stores')->max('id');
+        DB::table('goodman_stores')->insert(['id' => $id]);
+
+        return $id;
+    }
+
+    private function validProjectName(string $raw): ?string
+    {
+        $name = trim($raw);
+        if ($name === '' || mb_strlen($name) > 40 || preg_match('/\R/u', $name) === 1) {
+            return null;
+        }
+
+        return $name;
+    }
+
+    private function beginProjectCreation(int $user): void
     {
         if (! $this->enabled()) {
             $this->list($user);
@@ -171,18 +234,139 @@ trait ManagesProjects
             return;
         }
         $this->query('DELETE FROM goodman_announcement_drafts WHERE author_id = ?', [$user]);
-        $this->select($user, 0);
+        $this->select($user, null);
+        $this->setAuthorInputState($user, 'project_name');
+        $this->send($user, $this->authorUi($user, 'project_name_prompt'), [
+            [['text' => $this->authorUi($user, 'btn_cancel'), 'callback_data' => 'projects']],
+        ]);
+    }
+
+    private function createNamedProject(int $user, string $rawName): void
+    {
+        $name = $this->validProjectName($rawName);
+        if ($name === null) {
+            $this->setAuthorInputState($user, 'project_name');
+            $this->send($user, $this->authorUi($user, 'project_name_invalid'), [
+                [['text' => $this->authorUi($user, 'btn_cancel'), 'callback_data' => 'projects']],
+            ]);
+
+            return;
+        }
+
+        $id = $this->database->transaction(function () use ($user, $name): int {
+            $id = $this->createStoreId();
+            DB::table('goodman_projects')->insert([
+                'id' => $id,
+                'name' => $name,
+                'bot_id' => null,
+                'username' => null,
+                'token' => null,
+                'route' => null,
+                'secret' => null,
+                'enabled' => 1,
+            ]);
+            $this->query('INSERT OR IGNORE INTO goodman_project_owners VALUES (?, ?)', [$id, $user]);
+            $this->recordAuthor($user, time(), null, $id);
+
+            return $id;
+        });
+
+        $this->select($user, null);
+        $this->send($user, $this->authorUi($user, 'project_created', ['name' => $name]), [
+            [['text' => $this->authorUi($user, 'btn_connect_bot'), 'callback_data' => "p{$id}|connect_bot"]],
+            [['text' => $this->authorUi($user, 'btn_admin_cabinet'), 'callback_data' => "p{$id}|admin:0"]],
+            [['text' => $this->authorUi($user, 'btn_to_projects'), 'callback_data' => 'projects']],
+        ]);
+    }
+
+    private function beginProjectRename(int $user, array $project): void
+    {
+        $id = (int) $project['id'];
+        $this->select($user, null);
+        $this->query('DELETE FROM goodman_admin_sessions WHERE store_id = ? AND user_id = ?', [$id, $user]);
+        $this->setAuthorInputState($user, 'rename:'.$id);
+        $this->send($user, $this->authorUi($user, 'project_rename_prompt'), [
+            [['text' => $this->authorUi($user, 'btn_cancel'), 'callback_data' => "p{$id}|cb_bots"]],
+        ]);
+    }
+
+    private function renameProject(int $user, int $projectId, string $rawName): void
+    {
+        $project = $this->mayManage($user, $projectId)
+            ? $this->query('SELECT * FROM goodman_projects WHERE id = ? AND enabled = 1', [$projectId])->fetch()
+            : false;
+        if (! $project) {
+            $this->list($user);
+
+            return;
+        }
+        $name = $this->validProjectName($rawName);
+        if ($name === null) {
+            $this->setAuthorInputState($user, 'rename:'.$projectId);
+            $this->send($user, $this->authorUi($user, 'project_name_invalid'), [
+                [['text' => $this->authorUi($user, 'btn_cancel'), 'callback_data' => "p{$projectId}|cb_bots"]],
+            ]);
+
+            return;
+        }
+        $this->query('UPDATE goodman_projects SET name = ? WHERE id = ?', [$name, $projectId]);
+        $this->send($user, $this->authorUi($user, 'project_renamed', ['name' => $name]), [
+            [['text' => $this->authorUi($user, 'btn_to_bot_settings'), 'callback_data' => "p{$projectId}|cb_bots"]],
+            [['text' => $this->authorUi($user, 'btn_admin_cabinet'), 'callback_data' => "p{$projectId}|admin:0"]],
+            [['text' => $this->authorUi($user, 'btn_to_projects'), 'callback_data' => 'projects']],
+        ]);
+    }
+
+    private function beginBotConnect(int $user, ?array $project = null): void
+    {
+        if (! $this->enabled()) {
+            $this->list($user);
+
+            return;
+        }
+        $this->query('DELETE FROM goodman_announcement_drafts WHERE author_id = ?', [$user]);
+        $this->select($user, null);
+        if ($project !== null) {
+            $id = (int) $project['id'];
+            $this->query('DELETE FROM goodman_admin_sessions WHERE store_id = ? AND user_id = ?', [$id, $user]);
+            $this->setAuthorInputState($user, 'bot:'.$id);
+            $this->send($user, $this->authorUi($user, 'connect_prompt'), [
+                [['text' => $this->authorUi($user, 'btn_cancel'), 'callback_data' => "p{$id}|cb_bots"]],
+            ]);
+
+            return;
+        }
+        $this->setAuthorInputState($user, 'bot:0');
         $this->send($user, $this->authorUi($user, 'connect_prompt'), [
             [['text' => $this->authorUi($user, 'btn_cancel'), 'callback_data' => 'projects']],
         ]);
     }
 
-    private function attach(int $user, array $message): void
+    private function attach(int $user, array $message, ?int $targetProjectId = null): void
     {
         $token = trim($message['text'] ?? '');
-        $back = [[['text' => $this->authorUi($user, 'btn_to_projects'), 'callback_data' => 'projects']]];
+        $stateKey = 'bot:'.($targetProjectId ?? 0);
+        $back = $targetProjectId !== null
+            ? [
+                [['text' => $this->authorUi($user, 'btn_admin_cabinet'), 'callback_data' => "p{$targetProjectId}|admin:0"]],
+                [['text' => $this->authorUi($user, 'btn_to_projects'), 'callback_data' => 'projects']],
+            ]
+            : [[['text' => $this->authorUi($user, 'btn_to_projects'), 'callback_data' => 'projects']]];
+
+        $target = null;
+        if ($targetProjectId !== null) {
+            $target = $this->mayManage($user, $targetProjectId)
+                ? $this->query('SELECT * FROM goodman_projects WHERE id = ? AND enabled = 1', [$targetProjectId])->fetch()
+                : false;
+            if (! $target) {
+                $this->list($user);
+
+                return;
+            }
+        }
 
         if (! preg_match('/^([0-9]{1,18}):[A-Za-z0-9_-]{20,}$/D', $token, $matches)) {
+            $this->setAuthorInputState($user, $stateKey);
             $this->send($user, $this->authorUi($user, 'connect_invalid_token'), $back);
 
             return;
@@ -203,45 +387,98 @@ trait ManagesProjects
         try {
             $api = new TelegramApi($token);
             $identity = $api('getMe');
-            $id = $identity['id'];
+            $botId = (int) $identity['id'];
             $username = $identity['username'];
-            $project = $this->query('SELECT * FROM goodman_projects WHERE id = ?', [$id])->fetch();
-            if ($project && ! $this->mayManage($user, $id)) {
+
+            $conflict = $targetProjectId !== null
+                ? $this->query('SELECT * FROM goodman_projects WHERE bot_id = ? AND id <> ?', [$botId, $targetProjectId])->fetch()
+                : $this->query('SELECT * FROM goodman_projects WHERE bot_id = ?', [$botId])->fetch();
+            if ($conflict) {
+                if (! $this->mayManage($user, (int) $conflict['id'])) {
+                    $this->send($user, $this->authorUi($user, 'connect_other_owner'), $back);
+
+                    return;
+                }
+                if ($targetProjectId !== null) {
+                    $this->send($user, $this->authorUi($user, 'connect_bot_busy', ['name' => $this->projectDisplayName($conflict)]), $back);
+
+                    return;
+                }
+            }
+
+            $existingProject = $target ?? ($conflict ?: $this->query('SELECT * FROM goodman_projects WHERE id = ?', [$botId])->fetch());
+            if ($existingProject && ! $this->mayManage($user, (int) $existingProject['id'])) {
                 $this->send($user, $this->authorUi($user, 'connect_other_owner'), $back);
 
                 return;
             }
-            $route = $project['route'] ?? bin2hex(random_bytes(16));
-            $secret = $project['secret'] ?? bin2hex(random_bytes(32));
+
+            $route = ($existingProject['route'] ?? null) ?: bin2hex(random_bytes(16));
+            $secret = ($existingProject['secret'] ?? null) ?: bin2hex(random_bytes(32));
             $url = $this->url.'?project='.$route;
 
             $existing = $api('getWebhookInfo')['url'] ?? '';
             if ($existing !== '' && $existing !== $url) {
+                $this->setAuthorInputState($user, $stateKey);
                 $this->send($user, $this->authorUi($user, 'connect_has_webhook'), $back);
 
                 return;
             }
+
+            if ($target !== null && $this->hasConnectedBot($target) && (int) $target['bot_id'] !== $botId) {
+                try {
+                    $this->detachBotWebhook($target);
+                } catch (TelegramError) {
+                }
+            }
+
             $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
             $encrypted = base64_encode($nonce.sodium_crypto_secretbox($token, $nonce, hex2bin($this->key)));
-            DB::table('goodman_stores')->insertOrIgnore(['id' => $id]);
-            $this->query(
-                'INSERT INTO goodman_projects VALUES (?, ?, ?, ?, ?, 0)
-                 ON CONFLICT(id) DO UPDATE SET username = excluded.username, token = excluded.token',
-                [$id, $username, $encrypted, $route, $secret],
-            );
-            $this->database->transaction(function () use ($id, $user): void {
+            $api('setWebhook', ['url' => $url, 'secret_token' => $secret, 'allowed_updates' => GoodmanConfig::UPDATES, 'max_connections' => 1]);
+
+            $projectId = $this->database->transaction(function () use ($targetProjectId, $existingProject, $botId, $username, $encrypted, $route, $secret, $user): int {
+                $id = $targetProjectId ?? ($existingProject ? (int) $existingProject['id'] : null);
+                if ($id === null) {
+                    if (! DB::table('goodman_stores')->where('id', $botId)->exists()) {
+                        $id = $botId;
+                        DB::table('goodman_stores')->insert(['id' => $id]);
+                    } else {
+                        $id = $this->createStoreId();
+                    }
+                    DB::table('goodman_projects')->insert([
+                        'id' => $id,
+                        'name' => null,
+                        'bot_id' => $botId,
+                        'username' => $username,
+                        'token' => $encrypted,
+                        'route' => $route,
+                        'secret' => $secret,
+                        'enabled' => 1,
+                    ]);
+                } else {
+                    DB::table('goodman_projects')->where('id', $id)->update([
+                        'bot_id' => $botId,
+                        'username' => $username,
+                        'token' => $encrypted,
+                        'route' => $route,
+                        'secret' => $secret,
+                        'enabled' => 1,
+                    ]);
+                }
                 if ($this->query('INSERT OR IGNORE INTO goodman_project_owners VALUES (?, ?)', [$id, $user])->rowCount()) {
                     $this->recordAuthor($user, time(), null, $id);
                 }
+
+                return $id;
             });
-            $api('setWebhook', ['url' => $url, 'secret_token' => $secret, 'allowed_updates' => GoodmanConfig::UPDATES, 'max_connections' => 1]);
-            $this->query('UPDATE goodman_projects SET enabled = 1 WHERE id = ?', [$id]);
+
             $this->select($user, null);
             $this->send($user, $this->authorUi($user, 'connect_success', ['username' => $username]), [
-                [['text' => $this->authorUi($user, 'btn_manage_bot'), 'callback_data' => "p{$id}|admin:0"]],
-                ...$back,
+                [['text' => $this->authorUi($user, 'btn_manage_bot'), 'callback_data' => "p{$projectId}|admin:0"]],
+                [['text' => $this->authorUi($user, 'btn_to_projects'), 'callback_data' => 'projects']],
             ]);
         } catch (TelegramError $exception) {
+            $this->setAuthorInputState($user, $stateKey);
             $this->send($user, $this->authorUi(
                 $user,
                 $exception->getCode() === 401 || $exception->getCode() === 404 ? 'connect_bad_token' : 'connect_failed',
@@ -249,11 +486,65 @@ trait ManagesProjects
         }
     }
 
+    private function detachBotWebhook(array $project): void
+    {
+        if (! $this->hasConnectedBot($project)) {
+            return;
+        }
+        $api = $this->projectApi($project);
+        $existing = $api('getWebhookInfo')['url'] ?? '';
+        if ($existing === $this->url.'?project='.$project['route']) {
+            $api('deleteWebhook');
+        }
+    }
+
+    private function detachBot(int $user, array $project, bool $confirmed): void
+    {
+        $id = (int) $project['id'];
+        if (! $this->hasConnectedBot($project)) {
+            $this->bot($project, true)->updateManaged([
+                'update_id' => -1,
+                'callback_query' => ['id' => '0', 'from' => ['id' => $user], 'data' => 'cb_bots', 'message' => ['chat' => ['id' => $user, 'type' => 'private']]],
+            ]);
+
+            return;
+        }
+        if (! $confirmed) {
+            $this->send($user, $this->authorUi($user, 'disconnect_bot_confirm_text', [
+                'username' => $project['username'],
+                'name' => $this->projectDisplayName($project),
+            ]), [
+                [['text' => $this->authorUi($user, 'btn_confirm_disconnect'), 'callback_data' => "p{$id}|disconnect_bot_confirm"]],
+                [['text' => $this->authorUi($user, 'btn_cancel'), 'callback_data' => "p{$id}|cb_bots"]],
+            ]);
+
+            return;
+        }
+
+        $username = (string) $project['username'];
+        $this->detachBotWebhook($project);
+        $this->query(
+            'UPDATE goodman_projects SET bot_id = NULL, username = NULL, token = NULL, route = NULL, secret = NULL WHERE id = ?',
+            [$id],
+        );
+        $this->send($user, $this->authorUi($user, 'disconnect_bot_done', [
+            'username' => $username,
+            'name' => $this->projectDisplayName($project),
+        ]), [
+            [['text' => $this->authorUi($user, 'btn_admin_cabinet'), 'callback_data' => "p{$id}|admin:0"]],
+            [['text' => $this->authorUi($user, 'btn_to_projects'), 'callback_data' => 'projects']],
+        ]);
+    }
+
     private function detach(int $user, array $project, bool $confirmed): void
     {
         $id = (int) $project['id'];
+        $hasBot = $this->hasConnectedBot($project);
         if (! $confirmed) {
-            $this->send($user, $this->authorUi($user, 'disconnect_confirm_text', ['username' => $project['username']]), [
+            $text = $hasBot
+                ? $this->authorUi($user, 'disconnect_confirm_text', ['username' => $project['username']])
+                : $this->authorUi($user, 'disconnect_project_confirm_text', ['name' => $this->projectDisplayName($project)]);
+            $this->send($user, $text, [
                 [['text' => $this->authorUi($user, 'btn_confirm_disconnect'), 'callback_data' => "p{$id}|disconnect_confirm"]],
                 [['text' => $this->authorUi($user, 'btn_cancel'), 'callback_data' => "p{$id}|admin:0"]],
             ]);
@@ -261,14 +552,17 @@ trait ManagesProjects
             return;
         }
 
-        $api = $this->projectApi($project);
-        $existing = $api('getWebhookInfo')['url'] ?? '';
-        if ($existing === $this->url.'?project='.$project['route']) {
-            $api('deleteWebhook');
-        }
-        $this->query('UPDATE goodman_projects SET enabled = 0 WHERE id = ?', [$id]);
+        $username = $project['username'] ?? '';
+        $this->detachBotWebhook($project);
+        $this->query(
+            'UPDATE goodman_projects SET bot_id = NULL, username = NULL, token = NULL, route = NULL, secret = NULL, enabled = 0 WHERE id = ?',
+            [$id],
+        );
         $this->query('DELETE FROM goodman_selections WHERE project_id = ?', [$id]);
-        $this->send($user, $this->authorUi($user, 'disconnect_done', ['username' => $project['username']]), [
+        $done = $hasBot
+            ? $this->authorUi($user, 'disconnect_done', ['username' => $username])
+            : $this->authorUi($user, 'disconnect_project_done', ['name' => $this->projectDisplayName($project)]);
+        $this->send($user, $done, [
             [['text' => $this->authorUi($user, 'btn_to_projects'), 'callback_data' => 'projects']],
         ]);
     }

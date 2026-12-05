@@ -50,8 +50,47 @@ final class GoodmanBot
         private readonly ?array $supportOwners = null,
         ?array $checkoutConfig = null,
         private readonly ?Closure $sellerOnboarding = null,
+        private readonly ?array $projectMeta = null,
     ) {
         $this->checkout = $checkoutConfig ? new GoodmanCheckout($this->database, ...$checkoutConfig) : null;
+    }
+
+    private function hasBot(): bool
+    {
+        return $this->project === null || (bool) ($this->projectMeta['has_bot'] ?? false);
+    }
+
+    private function projectTitle(): string
+    {
+        if (($this->projectMeta['name'] ?? '') !== '') {
+            return (string) $this->projectMeta['name'];
+        }
+        if (($this->projectMeta['username'] ?? '') !== '') {
+            return '@'.$this->projectMeta['username'];
+        }
+
+        return '#'.($this->projectMeta['id'] ?? $this->project ?? 0);
+    }
+
+    private function botUsername(): string
+    {
+        if ($this->project !== null) {
+            return (string) ($this->projectMeta['username'] ?? '');
+        }
+        try {
+            return (string) (($this->api)('getMe')['username'] ?? '');
+        } catch (TelegramError) {
+            return '';
+        }
+    }
+
+    private function sendBotRequired(int $user, string $backAction): void
+    {
+        $this->saveSession($user, null);
+        $this->send($user, $this->adminUi($user, 'bot_required_for_action'), [
+            [$this->button($this->adminUi($user, 'btn_connect_bot'), 'connect_bot')],
+            [$this->button($this->adminUi($user, 'btn_back'), $backAction)],
+        ]);
     }
 
     private function query(string $sql, array $params = []): PDOStatement
@@ -272,15 +311,25 @@ final class GoodmanBot
         if ($admin && ($session = $this->row('SELECT data FROM {{read:admin_sessions}} WHERE user_id = ?', [$user]))) {
             $session = json_decode($session['data'], true, flags: JSON_THROW_ON_ERROR);
             $content = null;
-            if ($this->transfer && (($session['type'] === 'lesson' && $session['step'] === 'content') || $session['type'] === 'custom_msg')) {
+            if (($session['type'] === 'lesson' && $session['step'] === 'content') || $session['type'] === 'custom_msg') {
                 $content = $this->lessonContent($message);
                 if ($content && $content[1] !== null) {
-                    try {
-                        $content[1] = ($this->transfer)($user, $content[0], $content[1]);
-                    } catch (TelegramError $exception) {
-                        $this->send($user, 'Не удалось перенести файл. Откройте бота проекта и нажмите «Старт». Файлы больше 20 МБ отправляйте в /admin самого бота проекта.');
+                    if ($this->control !== null && ! $this->hasBot()) {
+                        $this->send($user, $this->adminUi($user, 'bot_required_for_media'), [
+                            [$this->button($this->adminUi($user, 'btn_connect_bot'), 'connect_bot')],
+                            [$this->button($this->adminUi($user, 'btn_admin_cabinet'), 'admin:0')],
+                        ]);
 
                         return;
+                    }
+                    if ($this->transfer !== null) {
+                        try {
+                            $content[1] = ($this->transfer)($user, $content[0], $content[1]);
+                        } catch (TelegramError $exception) {
+                            $this->send($user, 'Не удалось перенести файл. Откройте бота проекта и нажмите «Старт». Файлы больше 20 МБ отправляйте в /admin самого бота проекта.');
+
+                            return;
+                        }
                     }
                 }
             }

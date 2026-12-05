@@ -79,6 +79,11 @@ trait CourseAutomation
             if ($value === 'invite' && ! in_array($session['event'], ['purchase', 'enroll'], true)) {
                 return;
             }
+            if ($value === 'invite' && ! $this->hasBot()) {
+                $this->sendBotRequired($user, "automation:{$session['course']}.0");
+
+                return;
+            }
             $prompt = $this->adminUi($user, match ($value) {
                 'link', 'course', 'form', 'tag', 'invite' => 'auto_val_'.$value,
                 default => 'auto_val_message',

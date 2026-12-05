@@ -41,7 +41,7 @@ final class GoodmanProjects
         if (! $this->enabled()) {
             return;
         }
-        foreach ($this->query('SELECT * FROM goodman_projects WHERE enabled = 1 ORDER BY id')->fetchAll() as $project) {
+        foreach ($this->query('SELECT * FROM goodman_projects WHERE enabled = 1 AND bot_id IS NOT NULL AND token IS NOT NULL ORDER BY id')->fetchAll() as $project) {
             try {
                 $this->bot($project)->tick();
             } catch (Throwable $exception) {
@@ -119,6 +119,7 @@ final class GoodmanProjects
             $this->ensureAuthorProfile($user);
         }
 
+        $previousInputState = $this->authorInputState($user);
         if ($command !== '' || $callback !== null || $replyAction !== null) {
             $this->setAuthorInputState($user, null);
         }
@@ -206,17 +207,67 @@ final class GoodmanProjects
 
             return true;
         }
-        if ($command === '/connect' || $data === 'connect_project') {
+        if ($command === '/connect') {
             $this->answer($callback);
-            $this->begin($user);
+            $this->beginBotConnect($user, null);
 
             return true;
+        }
+        if ($data === 'connect_project') {
+            $this->answer($callback);
+            $this->beginProjectCreation($user);
+
+            return true;
+        }
+        if ($command === '/cancel' && $previousInputState !== null) {
+            if ($previousInputState === 'project_name' || $previousInputState === 'bot:0') {
+                $this->list($user);
+
+                return true;
+            }
+            if (preg_match('/^(?:bot|rename):([1-9][0-9]{0,17})$/D', $previousInputState, $cancelTarget)) {
+                $targetId = (int) $cancelTarget[1];
+                $project = $this->mayManage($user, $targetId)
+                    ? $this->query('SELECT * FROM goodman_projects WHERE id = ? AND enabled = 1', [$targetId])->fetch()
+                    : false;
+                if ($project) {
+                    $this->select($user, $targetId);
+                    $this->bot($project, true)->updateManaged([
+                        'update_id' => $update['update_id'],
+                        'callback_query' => ['id' => '0', 'from' => ['id' => $user], 'data' => 'cb_bots', 'message' => ['chat' => ['id' => $user, 'type' => 'private']]],
+                    ]);
+                } else {
+                    $this->list($user);
+                }
+
+                return true;
+            }
         }
         if ($platform && ($callback || $command === '/start')) {
             $this->query('DELETE FROM goodman_announcement_drafts WHERE author_id = ?', [$user]);
         }
-        if ($callback === null && isset($message['text']) && $command === '' && $this->handleAuthorInputState($user, $text)) {
-            return true;
+        if ($callback === null && $message && $command === '' && $replyAction === null) {
+            if ($previousInputState === 'project_name') {
+                $this->setAuthorInputState($user, null);
+                $this->createNamedProject($user, $text);
+
+                return true;
+            }
+            if (preg_match('/^rename:([1-9][0-9]{0,17})$/D', (string) $previousInputState, $renameMatch)) {
+                $this->setAuthorInputState($user, null);
+                $this->renameProject($user, (int) $renameMatch[1], $text);
+
+                return true;
+            }
+            if ($previousInputState === 'bot:0' || preg_match('/^bot:([1-9][0-9]{0,17})$/D', (string) $previousInputState, $botMatch)) {
+                $this->setAuthorInputState($user, null);
+                $this->attach($user, $message, isset($botMatch[1]) ? (int) $botMatch[1] : null);
+
+                return true;
+            }
+            if (isset($message['text']) && $this->handleAuthorInputState($user, $text)) {
+                return true;
+            }
         }
         if (! $this->enabled()) {
             return false;
@@ -229,6 +280,24 @@ final class GoodmanProjects
             if (! $project) {
                 $this->answer($callback);
                 $this->list($user);
+
+                return true;
+            }
+            if ($action[2] === 'connect_bot') {
+                $this->answer($callback);
+                $this->beginBotConnect($user, $project);
+
+                return true;
+            }
+            if ($action[2] === 'rename_project') {
+                $this->answer($callback);
+                $this->beginProjectRename($user, $project);
+
+                return true;
+            }
+            if (in_array($action[2], ['disconnect_bot', 'disconnect_bot_confirm'], true)) {
+                $this->answer($callback);
+                $this->detachBot($user, $project, $action[2] === 'disconnect_bot_confirm');
 
                 return true;
             }
@@ -255,15 +324,6 @@ final class GoodmanProjects
         $id = $this->query('SELECT project_id FROM goodman_selections WHERE user_id = ?', [$user])->fetchColumn();
         if ($id === false) {
             return false;
-        }
-        if ((int) $id === 0) {
-            if ($command === '/cancel') {
-                $this->list($user);
-            } else {
-                $this->attach($user, $message);
-            }
-
-            return true;
         }
 
         $project = $this->mayManage($user, (int) $id)
