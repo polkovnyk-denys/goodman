@@ -38,10 +38,12 @@ trait AuthorAccount
 
     private function sellerKeyboard(int $user): array
     {
+        $fourth = $this->platformAdmin($user) ? 'kb_admin' : 'kb_support';
+
         return [
             'keyboard' => [
                 [['text' => $this->authorUi($user, 'kb_projects')], ['text' => $this->authorUi($user, 'kb_training')]],
-                [['text' => $this->authorUi($user, 'kb_account')], ['text' => $this->authorUi($user, 'kb_support')]],
+                [['text' => $this->authorUi($user, 'kb_account')], ['text' => $this->authorUi($user, $fourth)]],
             ],
             'resize_keyboard' => true,
             'is_persistent' => true,
@@ -65,6 +67,7 @@ trait AuthorAccount
             'kb_training' => 'training',
             'kb_account' => 'account',
             'kb_support' => 'support',
+            'kb_admin' => 'admin_panel',
         ];
         foreach (array_keys(GoodmanLocale::NAMES) as $locale) {
             foreach ($map as $key => $action) {
@@ -429,25 +432,45 @@ trait AuthorAccount
 
     private function openSellerSupport(int $user, ?array $callback = null, ?array $originalUpdate = null): void
     {
+        $update = $originalUpdate ?? [
+            'update_id' => $callback ? -abs((int) crc32((string) $callback['id'])) : random_int(1000000, 999999999),
+            'message' => [
+                'message_id' => 0,
+                'text' => '/support',
+                'chat' => ['id' => $user, 'type' => 'private'],
+                'date' => time(),
+            ],
+        ];
+        if (isset($update['message'])) {
+            $update['message']['text'] = '/support';
+        }
+        if (! $this->forwardToMainBot($user, $update)) {
+            $this->send($user, $this->authorUi($user, 'support_cmd_hint'), []);
+        }
+    }
+
+    /** Forward a platform-admin action callback to the main bot controller. */
+    private function forwardMainBotCallback(int $user, string $data, array $callback, array $originalUpdate): void
+    {
+        $forward = $originalUpdate;
+        $forward['update_id'] = -random_int(1_000_000, 999_999_999);
+        $forward['callback_query'] = array_merge($callback, ['data' => $data]);
+        $this->forwardToMainBot($user, $forward, $callback);
+    }
+
+    /** Reset project-context state and delegate an update to the main bot handler. */
+    private function forwardToMainBot(int $user, array $update, ?array $callback = null): bool
+    {
+        $this->query('DELETE FROM goodman_announcement_drafts WHERE author_id = ?', [$user]);
         $this->select($user, null);
         $this->setAuthorInputState($user, null);
-        if ($this->supportHandler !== null) {
-            $update = $originalUpdate ?? [
-                'update_id' => $callback ? -abs((int) crc32((string) $callback['id'])) : random_int(1000000, 999999999),
-                'message' => [
-                    'message_id' => 0,
-                    'text' => '/support',
-                    'chat' => ['id' => $user, 'type' => 'private'],
-                    'date' => time(),
-                ],
-            ];
-            if (isset($update['message'])) {
-                $update['message']['text'] = '/support';
-            }
-            ($this->supportHandler)($update);
+        if ($this->supportHandler === null) {
+            $this->answer($callback);
 
-            return;
+            return false;
         }
-        $this->send($user, $this->authorUi($user, 'support_cmd_hint'), []);
+        ($this->supportHandler)($update);
+
+        return true;
     }
 }

@@ -125,6 +125,28 @@ final class GoodmanProjects
         }
 
         if ($platform) {
+            if ($data === 'platform_admin') {
+                $this->answer($callback);
+                $this->showPlatformAdminMenu($user);
+
+                return true;
+            }
+            if (in_array($data, ['admin_main_bot', 'admin_support_inbox'], true)) {
+                $this->forwardMainBotCallback(
+                    $user,
+                    $data === 'admin_main_bot' ? 'admin:0' : 'support_inbox:0',
+                    $callback,
+                    $update,
+                );
+
+                return true;
+            }
+            if (in_array($data, ['admin_add_author', 'admin_assign_author'], true)) {
+                $this->answer($callback);
+                $this->beginPlatformAuthorInput($user, $data === 'admin_assign_author');
+
+                return true;
+            }
             if (in_array($command, ['/add_author', '/assign_author'], true)) {
                 $this->query('DELETE FROM goodman_announcement_drafts WHERE author_id = ?', [$user]);
                 $this->select($user, null);
@@ -156,22 +178,42 @@ final class GoodmanProjects
 
                 return true;
             }
-            if (isset($message['text']) && $replyAction === null && ($command === '' || $command === '/cancel')) {
-                $draft = $this->query('SELECT * FROM goodman_announcement_drafts WHERE author_id = ?', [$user])->fetch();
-                if ($draft) {
+            if ($callback === null && $message && $replyAction === null && ($command === '' || $command === '/cancel')) {
+                if (in_array($previousInputState, ['add_author', 'assign_author'], true)) {
                     if ($command === '/cancel') {
-                        $this->announcementMenu($user);
+                        $this->showPlatformAdminMenu($user);
                     } else {
-                        $this->previewAnnouncement($user, $draft, $text);
+                        $this->setAuthorInputState($user, null);
+                        $this->registerAuthor($user, $text, $previousInputState === 'assign_author');
                     }
 
                     return true;
+                }
+                if (isset($message['text'])) {
+                    $draft = $this->query('SELECT * FROM goodman_announcement_drafts WHERE author_id = ?', [$user])->fetch();
+                    if ($draft) {
+                        if ($command === '/cancel') {
+                            $this->announcementMenu($user);
+                        } else {
+                            $this->previewAnnouncement($user, $draft, $text);
+                        }
+
+                        return true;
+                    }
                 }
             }
         }
 
         if ($replyAction !== null) {
             $this->query('DELETE FROM goodman_announcement_drafts WHERE author_id = ?', [$user]);
+            if ($replyAction === 'admin_panel') {
+                if (! $platform) {
+                    return false;
+                }
+                $this->showPlatformAdminMenu($user);
+
+                return true;
+            }
             if ($replyAction === 'projects') {
                 $this->list($user, 0);
             } elseif ($replyAction === 'training') {

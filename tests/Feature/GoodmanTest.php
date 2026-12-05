@@ -1213,18 +1213,25 @@ final class GoodmanTest extends TestCase
             && ($request['reply_markup']['keyboard'][0][0]['text'] ?? null) === '🗂️ Мои проекты'
             && ($request['reply_markup']['keyboard'][0][1]['text'] ?? null) === '📚 Обучение'
             && ($request['reply_markup']['keyboard'][1][0]['text'] ?? null) === '👤 Мой аккаунт'
-            && ($request['reply_markup']['keyboard'][1][1]['text'] ?? null) === '🤝 Поддержка');
+            && ($request['reply_markup']['keyboard'][1][1]['text'] ?? null) === '🛡️ Админка');
         $push($this->message(17, '/start', 12));
         Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
             && $request['chat_id'] === 17
             && str_contains($request['text'], '🗂 Проекты'));
+        $adminProjects = Http::recorded(fn ($request) => str_ends_with($request->url(), '/sendMessage') && $request['chat_id'] === 17)
+            ->last()[0]['reply_markup']['inline_keyboard'];
+        $adminProjectsCallbacks = array_merge(...array_map(fn (array $row) => array_column($row, 'callback_data'), $adminProjects));
+        $this->assertNotContains('announcements', $adminProjectsCallbacks);
+        $this->assertNotContains('menu', $adminProjectsCallbacks);
 
         $push($this->message(77, '/start', 2));
         $push($this->telegramCallback(77, 'set_language:ru', 3));
         Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
             && $request['chat_id'] === 77
             && ($request['reply_markup']['keyboard'][0][0]['text'] ?? null) === '🗂️ Мои проекты'
-            && ($request['reply_markup']['keyboard'][0][1]['text'] ?? null) === '📚 Обучение');
+            && ($request['reply_markup']['keyboard'][0][1]['text'] ?? null) === '📚 Обучение'
+            && ($request['reply_markup']['keyboard'][1][0]['text'] ?? null) === '👤 Мой аккаунт'
+            && ($request['reply_markup']['keyboard'][1][1]['text'] ?? null) === '🤝 Поддержка');
         Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
             && $request['chat_id'] === 77
             && ($request['reply_markup']['keyboard'][0][0]['text'] ?? null) === '🗓️ Тарифные планы');
@@ -1260,8 +1267,8 @@ final class GoodmanTest extends TestCase
         $push($this->telegramCallback(17, 'menu', 10));
         $homeInline = Http::recorded(fn ($request) => str_ends_with($request->url(), '/sendMessage') && $request['chat_id'] === 17)
             ->last()[0]['reply_markup']['inline_keyboard'];
-        $this->assertSame(['language', 'admin:0'], array_column($homeInline[2], 'callback_data'));
-        $this->assertSame(['projects', 'announcements'], array_column($homeInline[3], 'callback_data'));
+        $this->assertSame(['language', 'platform_admin'], array_column($homeInline[2], 'callback_data'));
+        $this->assertArrayNotHasKey(3, $homeInline);
     }
 
     public function test_seller_interface_language_switches_menus_and_bot_admin_screens(): void
@@ -1533,6 +1540,102 @@ final class GoodmanTest extends TestCase
                 'project_header_bot', 'project_header_no_bot', 'connect_bot_busy', 'disconnect_bot_confirm_text',
                 'disconnect_bot_done', 'disconnect_project_confirm_text', 'disconnect_project_done',
                 'bot_required_for_action', 'bot_required_for_media', 'cb_bots_project_connected', 'cb_bots_project_empty',
+            ] as $key) {
+                $this->assertNotSame("goodman_admin.{$key}", GoodmanLocale::adminText($locale, $key));
+            }
+        }
+    }
+
+    public function test_platform_admin_menu_consolidates_admin_tools_and_blocks_non_admins(): void
+    {
+        Http::swap(new Factory);
+        Http::fake([
+            'api.telegram.org/*' => Http::response(['ok' => true, 'result' => true]),
+        ]);
+        $headers = ['X-Telegram-Bot-Api-Secret-Token' => config('goodman.webhook_secret')];
+        $push = fn (array $update) => $this->postJson('/api/goodman/telegram', $update, $headers)->assertNoContent();
+        $lastFor = fn (int $chatId) => Http::recorded(
+            fn ($request) => str_ends_with($request->url(), '/sendMessage') && $request['chat_id'] === $chatId,
+        )->last()[0];
+
+        DB::table('goodman_stores')->insert(['id' => 5]);
+        DB::table('goodman_projects')->insert([
+            'id' => 5,
+            'name' => 'Assigned Bot',
+            'bot_id' => 505,
+            'username' => 'assigned_bot',
+            'token' => 'tok',
+            'route' => 'r505',
+            'secret' => 's505',
+            'enabled' => 1,
+        ]);
+        DB::table('goodman_support_tickets')->insert([
+            'store_id' => 0,
+            'id' => 1,
+            'user_id' => 77,
+            'last_side' => 'customer',
+            'updated_at' => time(),
+        ]);
+
+        $push($this->message(17, '/start', 1));
+        $push($this->telegramCallback(17, 'acc_start_lang:ru', 2));
+        $push($this->message(17, '🛡️ Админка', 3));
+
+        $adminMsg = $lastFor(17);
+        $this->assertStringContainsString('🛡️ Админка платформы', $adminMsg['text']);
+        $this->assertStringContainsString('Активных проектов: 1', $adminMsg['text']);
+        $this->assertStringContainsString('Открытых тикетов поддержки: 1', $adminMsg['text']);
+        $this->assertSame(['announcements', 'admin_support_inbox'], array_column($adminMsg['reply_markup']['inline_keyboard'][0], 'callback_data'));
+        $this->assertSame(['admin_add_author', 'admin_assign_author'], array_column($adminMsg['reply_markup']['inline_keyboard'][1], 'callback_data'));
+        $this->assertSame(['admin_main_bot', 'menu'], array_column($adminMsg['reply_markup']['inline_keyboard'][2], 'callback_data'));
+
+        $push($this->telegramCallback(17, 'announcements', 4));
+        $this->assertSame('platform_admin', $lastFor(17)['reply_markup']['inline_keyboard'][1][0]['callback_data'] ?? null);
+
+        $push($this->telegramCallback(17, 'admin_add_author', 5));
+        $this->assertStringContainsString('Telegram ID автора', $lastFor(17)['text']);
+        $push($this->message(17, '/cancel', 6));
+        $this->assertStringContainsString('🛡️ Админка платформы', $lastFor(17)['text']);
+
+        $push($this->telegramCallback(17, 'admin_add_author', 7));
+        $push($this->message(17, '555', 8));
+        $this->assertDatabaseHas('goodman_platform_authors', ['user_id' => 555]);
+        $this->assertSame('platform_admin', $lastFor(17)['reply_markup']['inline_keyboard'][1][0]['callback_data'] ?? null);
+
+        $push($this->telegramCallback(17, 'admin_assign_author', 9));
+        $push($this->message(17, '@assigned_bot 555', 10));
+        $this->assertDatabaseHas('goodman_project_owners', ['user_id' => 555]);
+
+        $push($this->telegramCallback(17, 'admin_main_bot', 11));
+        $this->assertStringContainsString('Кабинет автора', $lastFor(17)['text']);
+
+        $push($this->telegramCallback(17, 'admin_support_inbox', 12));
+        $this->assertStringContainsString('#1 ·', $lastFor(17)['reply_markup']['inline_keyboard'][0][0]['text'] ?? '');
+
+        $push($this->message(77, '/start', 13));
+        $push($this->telegramCallback(77, 'acc_start_lang:ru', 14));
+        $push($this->message(77, '🛡️ Админка', 15));
+        $push($this->telegramCallback(77, 'platform_admin', 16));
+        $push($this->telegramCallback(77, 'announcements', 17));
+        $push($this->telegramCallback(77, 'admin_add_author', 18));
+        $push($this->telegramCallback(77, 'admin_assign_author', 19));
+        $push($this->telegramCallback(77, 'admin_main_bot', 20));
+        $push($this->telegramCallback(77, 'admin_support_inbox', 21));
+        $push($this->message(77, '/add_author 999', 22));
+        $push($this->message(77, '/announce', 23));
+
+        $this->assertDatabaseMissing('goodman_platform_authors', ['user_id' => 999]);
+        Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
+            && $request['chat_id'] === 77
+            && (str_contains($request['text'], 'Админка платформы')
+                || str_contains($request['text'], 'Кабинет автора')
+                || str_contains($request['text'], 'Объявления для всех')));
+
+        foreach (array_keys(GoodmanLocale::NAMES) as $locale) {
+            foreach ([
+                'kb_admin', 'platform_admin_screen', 'btn_to_admin', 'btn_add_author',
+                'btn_assign_author', 'btn_main_bot_studio', 'btn_main_bot_menu',
+                'add_author_prompt', 'assign_author_prompt',
             ] as $key) {
                 $this->assertNotSame("goodman_admin.{$key}", GoodmanLocale::adminText($locale, $key));
             }

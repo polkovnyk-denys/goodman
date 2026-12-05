@@ -301,16 +301,21 @@ trait CustomerCourses
         if ($this->donationsEnabled()) {
             $buttons[] = $this->button($this->ui($user, 'donate_button'), 'donate');
         }
-        if (in_array($user, $this->admins, true)) {
-            $this->saveSession($user, null);
-            $buttons[] = $this->button($this->adminUi($user, 'btn_admin_cabinet'), 'admin:0');
-            if ($this->allowProjects) {
-                $buttons[] = $this->button($this->adminUi($user, 'btn_connected_bots'), 'projects');
-                $buttons[] = $this->button($this->adminUi($user, 'btn_announcements'), 'announcements');
+        if ($this->allowProjects) {
+            if (in_array($user, $this->admins, true)) {
+                $this->saveSession($user, null);
+                $buttons[] = $this->button($this->adminUi($user, 'kb_admin'), 'platform_admin');
+            } elseif ($this->control === null && $this->canHandleTickets($user)) {
+                $buttons[] = $this->button($this->ui($user, 'support_inbox'), 'support_inbox:0');
             }
-        }
-        if ($this->control === null && $this->canHandleTickets($user)) {
-            $buttons[] = $this->button($this->ui($user, 'support_inbox'), 'support_inbox:0');
+        } else {
+            if (in_array($user, $this->admins, true)) {
+                $this->saveSession($user, null);
+                $buttons[] = $this->button($this->adminUi($user, 'btn_admin_cabinet'), 'admin:0');
+            }
+            if ($this->control === null && $this->canHandleTickets($user)) {
+                $buttons[] = $this->button($this->ui($user, 'support_inbox'), 'support_inbox:0');
+            }
         }
         $this->sendSlot($user, 'home_intro', $this->ui($user, 'home_intro'), array_chunk($buttons, 2), protected: true);
     }

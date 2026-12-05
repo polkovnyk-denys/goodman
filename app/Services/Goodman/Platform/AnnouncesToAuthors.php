@@ -23,7 +23,7 @@ trait AnnouncesToAuthors
             $label = mb_strimwidth(preg_replace('/\s+/u', ' ', $item['body']), 0, 36, '…');
             $buttons[] = [['text' => "#{$item['id']} · {$label}", 'callback_data' => "announce_info:{$item['id']}"]];
         }
-        $buttons[] = [['text' => $this->authorUi($admin, 'btn_home'), 'callback_data' => 'menu']];
+        $buttons[] = [['text' => $this->authorUi($admin, 'btn_to_admin'), 'callback_data' => 'platform_admin']];
         $this->send($admin, $this->authorUi($admin, 'ann_intro'), $buttons);
     }
 

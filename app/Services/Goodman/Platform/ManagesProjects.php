@@ -195,10 +195,6 @@ trait ManagesProjects
         if ($navigation) {
             $buttons[] = $navigation;
         }
-        if ($this->platformAdmin($user)) {
-            $buttons[] = [['text' => $this->authorUi($user, 'btn_announcements'), 'callback_data' => 'announcements']];
-            $buttons[] = [['text' => $this->authorUi($user, 'btn_home'), 'callback_data' => 'menu']];
-        }
         $this->send($user, $this->authorUi($user, 'projects_screen'), $buttons);
     }
 
@@ -581,9 +577,53 @@ trait ManagesProjects
         )->fetchColumn() !== false;
     }
 
+    /** Render the dedicated platform-admin dashboard with stats and admin actions. */
+    private function showPlatformAdminMenu(int $admin): void
+    {
+        $this->select($admin, null);
+        $this->query('DELETE FROM goodman_announcement_drafts WHERE author_id = ?', [$admin]);
+        $authors = (int) $this->query('SELECT COUNT(*) FROM goodman_platform_authors')->fetchColumn();
+        $projects = (int) $this->query('SELECT COUNT(*) FROM goodman_projects WHERE enabled = 1')->fetchColumn();
+        $tickets = (int) $this->query('SELECT COUNT(*) FROM goodman_support_tickets WHERE store_id = 0 AND closed_at IS NULL')->fetchColumn();
+
+        $buttons = [
+            [
+                ['text' => $this->authorUi($admin, 'btn_announcements'), 'callback_data' => 'announcements'],
+                ['text' => $this->authorUi($admin, 'btn_support_inbox'), 'callback_data' => 'admin_support_inbox'],
+            ],
+            [
+                ['text' => $this->authorUi($admin, 'btn_add_author'), 'callback_data' => 'admin_add_author'],
+                ['text' => $this->authorUi($admin, 'btn_assign_author'), 'callback_data' => 'admin_assign_author'],
+            ],
+            [
+                ['text' => $this->authorUi($admin, 'btn_main_bot_studio'), 'callback_data' => 'admin_main_bot'],
+                ['text' => $this->authorUi($admin, 'btn_main_bot_menu'), 'callback_data' => 'menu'],
+            ],
+        ];
+
+        $this->send($admin, $this->authorUi($admin, 'platform_admin_screen', [
+            'authors' => $authors,
+            'projects' => $projects,
+            'tickets' => $tickets,
+        ]), $buttons);
+    }
+
+    /** Prompt the platform admin for an author ID or @bot + ID assignment. */
+    private function beginPlatformAuthorInput(int $admin, bool $assign): void
+    {
+        $this->select($admin, null);
+        $this->query('DELETE FROM goodman_announcement_drafts WHERE author_id = ?', [$admin]);
+        $this->setAuthorInputState($admin, $assign ? 'assign_author' : 'add_author');
+        $this->send(
+            $admin,
+            $this->authorUi($admin, $assign ? 'assign_author_prompt' : 'add_author_prompt'),
+            [[['text' => $this->authorUi($admin, 'btn_cancel'), 'callback_data' => 'platform_admin']]],
+        );
+    }
+
     private function registerAuthor(int $admin, string $args, bool $assign): void
     {
-        $back = [[['text' => $this->authorUi($admin, 'btn_to_projects'), 'callback_data' => 'projects']]];
+        $back = [[['text' => $this->authorUi($admin, 'btn_to_admin'), 'callback_data' => 'platform_admin']]];
         if ($assign && ! preg_match('/^@([A-Za-z0-9_]{4,32})\s+([1-9][0-9]{0,17})$/D', $args, $match)) {
             $this->send($admin, $this->authorUi($admin, 'assign_author_usage'), $back);
 
@@ -613,8 +653,8 @@ trait ManagesProjects
             }
         });
         $this->send($admin, $this->authorUi($admin, 'author_added', ['id' => $id]), [
-            ...$back,
             [['text' => $this->authorUi($admin, 'btn_announcements'), 'callback_data' => 'announcements']],
+            ...$back,
         ]);
     }
 
