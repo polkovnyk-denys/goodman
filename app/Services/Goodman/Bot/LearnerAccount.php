@@ -47,7 +47,7 @@ trait LearnerAccount
 
     private function sendLearnerKeyboard(int $user): void
     {
-        if ($this->control !== null) {
+        if ($this->control !== null || ($this->allowProjects && ! $this->hasPublishedCourses())) {
             return;
         }
         ($this->api)('sendMessage', [
@@ -82,6 +82,12 @@ trait LearnerAccount
             $this->clearStarsEmailRequest($user);
         }
         $this->clearSubscriberState($user);
+
+        if ($this->allowProjects && ! $this->hasPublishedCourses() && $this->sellerOnboarding !== null) {
+            ($this->sellerOnboarding)($user, $this->language($user));
+
+            return true;
+        }
 
         match ($matched) {
             'plans' => $this->catalog($user, false, 0),

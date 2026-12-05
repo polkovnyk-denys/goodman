@@ -48,6 +48,7 @@ final class GoodmanBot
         private readonly bool $allowProjects = false,
         private readonly ?array $supportOwners = null,
         ?array $checkoutConfig = null,
+        private readonly ?Closure $sellerOnboarding = null,
     ) {
         $this->checkout = $checkoutConfig ? new GoodmanCheckout($this->database, ...$checkoutConfig) : null;
     }

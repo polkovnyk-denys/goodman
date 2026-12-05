@@ -1169,6 +1169,59 @@ final class GoodmanTest extends TestCase
         $this->assertStringContainsString('Email: learner@example.com', $enAccount['text']);
     }
 
+    public function test_platform_admin_and_new_self_service_sellers_receive_seller_menu_on_main_bot(): void
+    {
+        config(['goodman.webhook_url' => 'https://goodman.test/api/goodman/telegram']);
+        Http::swap(new Factory);
+        Http::fake([
+            'api.telegram.org/bot888:*/getMe' => Http::response(['ok' => true, 'result' => ['id' => 888, 'username' => 'seller_77']]),
+            'api.telegram.org/*/getWebhookInfo' => Http::response(['ok' => true, 'result' => ['url' => '']]),
+            'api.telegram.org/*' => Http::response(['ok' => true, 'result' => true]),
+        ]);
+        $headers = ['X-Telegram-Bot-Api-Secret-Token' => config('goodman.webhook_secret')];
+        $push = fn (array $update) => $this->postJson('/api/goodman/telegram', $update, $headers)->assertNoContent();
+
+        $push($this->message(17, '/start', 1));
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
+            && $request['chat_id'] === 17
+            && ($request['reply_markup']['keyboard'][0][0]['text'] ?? null) === '🗂️ Мои проекты'
+            && ($request['reply_markup']['keyboard'][0][1]['text'] ?? null) === '📚 Обучение'
+            && ($request['reply_markup']['keyboard'][1][0]['text'] ?? null) === '👤 Мой аккаунт'
+            && ($request['reply_markup']['keyboard'][1][1]['text'] ?? null) === '🤝 Поддержка');
+
+        $push($this->message(77, '/start', 2));
+        $push($this->telegramCallback(77, 'set_language:ru', 3));
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
+            && $request['chat_id'] === 77
+            && ($request['reply_markup']['keyboard'][0][0]['text'] ?? null) === '🗂️ Мои проекты'
+            && ($request['reply_markup']['keyboard'][0][1]['text'] ?? null) === '📚 Обучение');
+        Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
+            && $request['chat_id'] === 77
+            && ($request['reply_markup']['keyboard'][0][0]['text'] ?? null) === '🗓️ Тарифные планы');
+
+        $push($this->telegramCallback(77, 'connect_project', 4));
+        $push($this->message(77, '888:self_service_bot_token', 5));
+        $project = DB::table('goodman_projects')->where('id', 888)->first();
+        $this->assertNotNull($project);
+        $this->assertDatabaseHas('goodman_project_owners', ['project_id' => 888, 'user_id' => 77]);
+
+        $push($this->message(77, '/start', 6));
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
+            && $request['chat_id'] === 77
+            && str_contains($request['text'], '🗂 Проекты'));
+
+        $this->postJson('/api/goodman/telegram?project='.$project->route, $this->message(91, '/start', 1), [
+            'X-Telegram-Bot-Api-Secret-Token' => $project->secret,
+        ])->assertNoContent();
+        $this->postJson('/api/goodman/telegram?project='.$project->route, $this->telegramCallback(91, 'set_language:ru', 2), [
+            'X-Telegram-Bot-Api-Secret-Token' => $project->secret,
+        ])->assertNoContent();
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
+            && $request['chat_id'] === 91
+            && ($request['reply_markup']['keyboard'][0][0]['text'] ?? null) === '🗓️ Тарифные планы'
+            && ($request['reply_markup']['keyboard'][0][1]['text'] ?? null) === '🗃️ Моя подписка');
+    }
+
     private function enableServiceNotifications(): void
     {
         config(['goodman.service_bot_token' => '777:service_token', 'goodman.service_chat_id' => '-1001234567890']);

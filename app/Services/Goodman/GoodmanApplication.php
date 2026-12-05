@@ -57,6 +57,7 @@ final class GoodmanApplication
             GoodmanDatabase::store(0), $api(...), $this->admins, ltrim((string) config('goodman.support'), '@'),
             (string) config('goodman.terms_url'), $this->timezone, allowProjects: true,
             checkoutConfig: GoodmanConfig::checkout('main'),
+            sellerOnboarding: fn (int $user, string $locale) => $this->projects()->startSellerSession($user, $locale),
         );
     }
 

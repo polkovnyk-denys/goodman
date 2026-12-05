@@ -330,10 +330,15 @@ trait AuthorAccount
         return false;
     }
 
+    private function isAccountCallbackData(string $data): bool
+    {
+        return in_array($data, ['acc_home', 'acc_lang', 'acc_tz', 'acc_tz_input', 'acc_email', 'acc_api', 'acc_api_gen', 'acc_api_revoke', 'acc_training', 'acc_support'], true)
+            || str_starts_with($data, 'acc_lang_set:') || str_starts_with($data, 'acc_tz_set:');
+    }
+
     private function handleAccountCallback(int $user, string $data, ?array $callback): bool
     {
-        if (in_array($data, ['acc_home', 'acc_lang', 'acc_tz', 'acc_tz_input', 'acc_email', 'acc_api', 'acc_api_gen', 'acc_api_revoke', 'acc_training', 'acc_support'], true)
-            || str_starts_with($data, 'acc_lang_set:') || str_starts_with($data, 'acc_tz_set:')) {
+        if ($this->isAccountCallbackData($data)) {
             $this->answer($callback);
             if ($data === 'acc_home') {
                 $this->showAccount($user);

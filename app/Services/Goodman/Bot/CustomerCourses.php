@@ -100,6 +100,11 @@ trait CustomerCourses
 
             return;
         }
+        if ($this->allowProjects && ! $this->hasPublishedCourses() && $this->sellerOnboarding !== null) {
+            ($this->sellerOnboarding)($user, $language);
+
+            return;
+        }
         $this->sendLearnerKeyboard($user);
         $this->menu($user);
     }
@@ -160,8 +165,18 @@ trait CustomerCourses
         $this->routeStartTarget($user, $argument);
     }
 
+    private function hasPublishedCourses(): bool
+    {
+        return $this->row('SELECT 1 FROM {{read:courses}} WHERE published = 1 LIMIT 1') !== null;
+    }
+
     private function routeStartTarget(int $user, string $argument): void
     {
+        if ($argument === '' && $this->allowProjects && ! $this->hasPublishedCourses() && $this->sellerOnboarding !== null) {
+            ($this->sellerOnboarding)($user, $this->language($user));
+
+            return;
+        }
         $this->sendLearnerKeyboard($user);
         if (preg_match('/^course_([1-9][0-9]{0,17})$/D', $argument, $link)) {
             $this->course($user, (int) $link[1]);

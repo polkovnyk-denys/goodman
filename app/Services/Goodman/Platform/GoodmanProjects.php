@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Goodman\Platform;
 
+use App\Services\Goodman\GoodmanLocale;
 use App\Services\Goodman\Persistence\GoodmanDatabase;
 use App\Services\Goodman\Telegram\TelegramApi;
 use App\Services\Goodman\Telegram\TelegramError;
@@ -49,6 +50,32 @@ final class GoodmanProjects
         }
     }
 
+    public function startSellerSession(int $user, ?string $locale = null): void
+    {
+        $this->ensureAuthorProfile($user);
+        if ($locale !== null && GoodmanLocale::supports($locale)) {
+            $this->query(
+                'UPDATE goodman_platform_authors SET lang = COALESCE(lang, ?) WHERE user_id = ?',
+                [$locale, $user],
+            );
+        }
+        $this->sendSellerKeyboard($user, 'Кабинет продавца курсов. Выберите раздел в меню ниже.');
+        $this->list($user, 0);
+    }
+
+    private function hasMainCatalog(): bool
+    {
+        return $this->query('SELECT 1 FROM goodman_courses WHERE store_id = 0 AND published = 1 LIMIT 1')->fetchColumn() !== false;
+    }
+
+    private function hasChosenMainLanguage(int $user): bool
+    {
+        return $this->query(
+            'SELECT 1 FROM goodman_subscribers WHERE store_id = 0 AND user_id = ? AND started_at IS NOT NULL LIMIT 1',
+            [$user],
+        )->fetchColumn() !== false;
+    }
+
     public function dispatch(array $update): bool
     {
         $message = $update['message'] ?? null;
@@ -59,21 +86,31 @@ final class GoodmanProjects
             || ($callback && $callback['from']['id'] !== $user)) {
             return false;
         }
-        $platform = $this->platformAdmin($user);
-        $author = $this->query('SELECT 1 FROM goodman_platform_authors WHERE user_id = ?', [$user])->fetchColumn() !== false;
-        if (! $platform && ! $author) {
-            return false;
-        }
-        if ($author) {
-            $this->query('UPDATE goodman_platform_authors SET seen_at = ? WHERE user_id = ? AND seen_at IS NULL', [time(), $user]);
-        }
-
         $data = $callback['data'] ?? '';
         $text = trim($message['text'] ?? '');
         $replyAction = $callback === null && isset($message['text']) ? $this->sellerMenuAction($text) : null;
         preg_match('~^(/[a-z_]+)(?:@[a-z0-9_]+)?(?:\s+(.*))?$~isD', $text, $parsed);
         $command = strtolower($parsed[1] ?? '');
         $args = trim($parsed[2] ?? '');
+
+        $platform = $this->platformAdmin($user);
+        $author = $this->query('SELECT 1 FROM goodman_platform_authors WHERE user_id = ?', [$user])->fetchColumn() !== false;
+        $selfServiceSeller = ! $platform && ! $author && ! $this->hasMainCatalog() && (
+            $replyAction !== null
+            || in_array($command, ['/projects', '/connect'], true)
+            || $data === 'connect_project'
+            || preg_match('/^projects(?::([0-9]{1,6}))?$/D', $data) === 1
+            || $this->isAccountCallbackData($data)
+            || ($command === '/start' && $args === '' && $this->hasChosenMainLanguage($user))
+        );
+        if (! $platform && ! $author && ! $selfServiceSeller) {
+            return false;
+        }
+        if ($author) {
+            $this->query('UPDATE goodman_platform_authors SET seen_at = ? WHERE user_id = ? AND seen_at IS NULL', [time(), $user]);
+        } elseif ($selfServiceSeller) {
+            $this->ensureAuthorProfile($user);
+        }
 
         if ($command !== '' || $callback !== null || $replyAction !== null) {
             $this->setAuthorInputState($user, null);
@@ -142,7 +179,7 @@ final class GoodmanProjects
         if ($callback && $this->handleAccountCallback($user, $data, $callback)) {
             return true;
         }
-        if ($command === '/projects' || (! $platform && $command === '/start' && $args === '')
+        if ($command === '/projects' || ($command === '/start' && $args === '')
             || preg_match('/^projects(?::([0-9]{1,6}))?$/D', $data, $list)) {
             $this->answer($callback);
             if ($command === '/start' || $command === '/projects') {
