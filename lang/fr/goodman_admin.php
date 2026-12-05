@@ -75,7 +75,7 @@ return [
     'connect_delete_failed' => 'Impossible de supprimer le message. Supprimez-le de la discussion et régénérez le jeton dans @BotFather.',
     'connect_is_controller' => 'Ce bot est déjà utilisé comme bot principal de gestion.',
     'connect_other_owner' => 'Ce bot est déjà connecté à un autre auteur.',
-    'connect_has_webhook' => "Ce bot dispose déjà d'un webhook. Désactivez-le dans l'ancien service avant de le connecter.",
+    'connect_has_webhook' => "Ce bot dispose déjà d'un webhook. Désactivez-le dans l'ancien service avant de le connecter.\n\nComment supprimer le webhook manuellement :\n1. Ouvrez ce lien dans votre navigateur en remplaçant <TOKEN> par le jeton du bot depuis @BotFather (sans les chevrons < >) :\nhttps://api.telegram.org/bot<TOKEN>/deleteWebhook\n2. Vérifiez que la réponse contient {\"ok\":true}.\n3. Envoyez de nouveau le jeton ici.",
     'connect_success' => 'Le bot @:username est connecté.',
     'connect_bad_token' => 'Telegram a refusé le jeton. Vérifiez-le dans @BotFather.',
     'connect_failed' => 'Impossible de connecter le bot. Vérifiez les paramètres du webhook et réessayez.',

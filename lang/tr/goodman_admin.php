@@ -75,7 +75,7 @@ return [
     'connect_delete_failed' => 'Mesaj silinemedi. Sohbetten silin ve @BotFather’da token’ı yenileyin.',
     'connect_is_controller' => 'Bu bot zaten ana yönetim botu olarak kullanılıyor.',
     'connect_other_owner' => 'Bu bot zaten başka bir yazara bağlı.',
-    'connect_has_webhook' => 'Botun zaten bir webhook’u var. Bağlamadan önce önceki serviste devre dışı bırakın.',
+    'connect_has_webhook' => "Botun zaten bir webhook’u var. Bağlamadan önce önceki serviste devre dışı bırakın.\n\nWebhook’u manuel olarak nasıl silersiniz:\n1. Tarayıcınızda şu bağlantıyı açın ve <TOKEN> kısmını @BotFather’dan aldığınız bot token’ı ile değiştirin (< > işaretleri olmadan):\nhttps://api.telegram.org/bot<TOKEN>/deleteWebhook\n2. Yanıtta {\"ok\":true} göründüğünden emin olun.\n3. Token’ı buraya tekrar gönderin.",
     'connect_success' => '@:username botu bağlandı.',
     'connect_bad_token' => 'Telegram token’ı reddetti. @BotFather’da kontrol edin.',
     'connect_failed' => 'Bot bağlanamadı. Webhook ayarlarını kontrol edip tekrar deneyin.',

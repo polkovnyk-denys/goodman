@@ -72,7 +72,7 @@ return [
     'connect_delete_failed' => 'មិនអាចលុបសារបានទេ។ សូមលុបដោយដៃ និងប្តូរថូខឹនក្នុង @BotFather។',
     'connect_is_controller' => 'បូតនេះត្រូវបានប្រើជាបូតមេរួចហើយ។',
     'connect_other_owner' => 'បូតនេះត្រូវបានភ្ជាប់ទៅអ្នកនិពន្ធផ្សេងទៀតរួចហើយ។',
-    'connect_has_webhook' => 'បូតនេះមាន webhook រួចហើយ។ សូមបិទវាមុនសិន។',
+    'connect_has_webhook' => "បូតនេះមាន webhook រួចហើយ។ សូមបិទវាមុនសិន។\n\nវិធីលុប webhook ដោយដៃ៖\n1. បើកតំណនេះក្នុងកម្មវិធីរុករក ដោយជំនួស <TOKEN> ជាមួយថូខឹនបូតពី @BotFather (ដោយគ្មានសញ្ញា < >)៖\nhttps://api.telegram.org/bot<TOKEN>/deleteWebhook\n2. ពិនិត្យថាការឆ្លើយតបមាន {\"ok\":true}។\n3. ផ្ញើថូខឹនមកទីនេះម្តងទៀត។",
     'connect_success' => 'បានភ្ជាប់បូត @:username។',
     'connect_bad_token' => 'Telegram បដិសេធថូខឹននេះ។ សូមពិនិត្យក្នុង @BotFather។',
     'connect_failed' => 'មិនអាចភ្ជាប់បូតបានទេ។ សូមពិនិត្យការកំណត់ webhook។',

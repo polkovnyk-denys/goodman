@@ -72,7 +72,7 @@ return [
     'connect_delete_failed' => 'Could not delete the message. Remove it manually and regenerate the token in @BotFather.',
     'connect_is_controller' => 'This bot is already used as the controller bot.',
     'connect_other_owner' => 'This bot is already connected to another creator.',
-    'connect_has_webhook' => 'This bot already has a webhook configured. Disable it in the previous service first.',
+    'connect_has_webhook' => "This bot already has a webhook configured. Disable it in the previous service first.\n\nHow to delete the webhook manually:\n1. Open this link in your browser, replacing <TOKEN> with your bot token from @BotFather (without < >):\nhttps://api.telegram.org/bot<TOKEN>/deleteWebhook\n2. Make sure the response contains {\"ok\":true}.\n3. Send the token here again.",
     'connect_success' => 'Bot @:username connected.',
     'connect_bad_token' => 'Telegram rejected this token. Check it in @BotFather.',
     'connect_failed' => 'Could not connect the bot. Check webhook configuration and try again.',

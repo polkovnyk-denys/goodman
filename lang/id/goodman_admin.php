@@ -72,7 +72,7 @@ return [
     'connect_delete_failed' => 'Gagal menghapus pesan. Hapus manual dan perbarui token di @BotFather.',
     'connect_is_controller' => 'Bot ini sudah digunakan sebagai bot pengendali.',
     'connect_other_owner' => 'Bot ini sudah terhubung ke kreator lain.',
-    'connect_has_webhook' => 'Bot ini sudah memiliki webhook. Nonaktifkan terlebih dahulu.',
+    'connect_has_webhook' => "Bot ini sudah memiliki webhook. Nonaktifkan terlebih dahulu.\n\nCara menghapus webhook secara manual:\n1. Buka tautan ini di browser, ganti <TOKEN> dengan token bot dari @BotFather (tanpa tanda < >):\nhttps://api.telegram.org/bot<TOKEN>/deleteWebhook\n2. Pastikan respons berisi {\"ok\":true}.\n3. Kirim ulang token ke sini.",
     'connect_success' => 'Bot @:username terhubung.',
     'connect_bad_token' => 'Telegram menolak token ini. Periksa di @BotFather.',
     'connect_failed' => 'Gagal menghubungkan bot. Periksa webhook dan coba lagi.',

@@ -113,7 +113,12 @@ trait ManagesProjects
 
     private function send(int $user, string $text, array $rows): void
     {
-        ($this->controller)('sendMessage', ['chat_id' => $user, 'text' => $text, 'reply_markup' => ['inline_keyboard' => $rows]]);
+        ($this->controller)('sendMessage', [
+            'chat_id' => $user,
+            'text' => $text,
+            'link_preview_options' => ['is_disabled' => true],
+            'reply_markup' => ['inline_keyboard' => $rows],
+        ]);
     }
 
     private function list(int $user, int $page = 0): void

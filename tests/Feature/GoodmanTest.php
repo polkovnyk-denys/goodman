@@ -1318,6 +1318,49 @@ final class GoodmanTest extends TestCase
         $this->assertSame(GoodmanLocale::adminText('km', 'admin_cabinet_title'), $lastFor(301)['text']);
     }
 
+    public function test_connecting_bot_with_existing_webhook_shows_manual_delete_instructions(): void
+    {
+        config(['goodman.webhook_url' => 'https://goodman.test/api/goodman/telegram']);
+        Http::swap(new Factory);
+        Http::fake([
+            'api.telegram.org/bot996:*/getMe' => Http::response(['ok' => true, 'result' => ['id' => 996, 'username' => 'existing_hook_bot']]),
+            'api.telegram.org/bot996:*/getWebhookInfo' => Http::sequence()
+                ->push(['ok' => true, 'result' => ['url' => 'https://other-service.example/hook']])
+                ->push(['ok' => true, 'result' => ['url' => '']]),
+            'api.telegram.org/*' => Http::response(['ok' => true, 'result' => true]),
+        ]);
+        $headers = ['X-Telegram-Bot-Api-Secret-Token' => config('goodman.webhook_secret')];
+        $push = fn (array $update) => $this->postJson('/api/goodman/telegram', $update, $headers)->assertNoContent();
+        $lastFor = fn (int $chatId) => Http::recorded(
+            fn ($request) => str_ends_with($request->url(), '/sendMessage') && $request['chat_id'] === $chatId,
+        )->last()[0];
+
+        $push($this->message(302, '/start', 1));
+        $push($this->telegramCallback(302, 'set_language:uk', 2));
+        $push($this->telegramCallback(302, 'connect_project', 3));
+        $push($this->message(302, '996:existing_hook_token_secret', 4));
+
+        $this->assertDatabaseMissing('goodman_projects', ['id' => 996]);
+        $warning = $lastFor(302);
+        $this->assertSame(GoodmanLocale::adminText('uk', 'connect_has_webhook'), $warning['text']);
+        $this->assertStringContainsString('https://api.telegram.org/bot<TOKEN>/deleteWebhook', $warning['text']);
+        $this->assertTrue($warning['link_preview_options']['is_disabled'] ?? false);
+        $this->assertSame('projects', $warning['reply_markup']['inline_keyboard'][0][0]['callback_data'] ?? null);
+
+        $push($this->message(302, '996:existing_hook_token_secret', 5));
+        $this->assertDatabaseHas('goodman_projects', ['id' => 996, 'enabled' => 1]);
+        $this->assertSame(
+            GoodmanLocale::adminText('uk', 'connect_success', ['username' => 'existing_hook_bot']),
+            $lastFor(302)['text'],
+        );
+
+        foreach (array_keys(GoodmanLocale::NAMES) as $locale) {
+            $text = GoodmanLocale::adminText($locale, 'connect_has_webhook');
+            $this->assertStringContainsString('https://api.telegram.org/bot<TOKEN>/deleteWebhook', $text);
+            $this->assertStringContainsString('{"ok":true}', $text);
+        }
+    }
+
     private function enableServiceNotifications(): void
     {
         config(['goodman.service_bot_token' => '777:service_token', 'goodman.service_chat_id' => '-1001234567890']);

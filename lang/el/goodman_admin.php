@@ -75,7 +75,7 @@ return [
     'connect_delete_failed' => 'Αδυναμία διαγραφής μηνύματος. Διαγράψτε το από τη συνομιλία και ανανεώστε το token στο @BotFather.',
     'connect_is_controller' => 'Αυτό το bot χρησιμοποιείται ήδη ως κεντρικό bot ελέγχου.',
     'connect_other_owner' => 'Αυτό το bot είναι ήδη συνδεδεμένο με άλλον δημιουργό.',
-    'connect_has_webhook' => 'Αυτό το bot έχει ήδη webhook. Απενεργοποιήστε το στην προηγούμενη υπηρεσία πριν από τη σύνδεση.',
+    'connect_has_webhook' => "Αυτό το bot έχει ήδη webhook. Απενεργοποιήστε το στην προηγούμενη υπηρεσία πριν από τη σύνδεση.\n\nΠώς να διαγράψετε το webhook χειροκίνητα:\n1. Ανοίξτε αυτόν τον σύνδεσμο στον περιηγητή σας, αντικαθιστώντας το <TOKEN> με το token του bot από το @BotFather (χωρίς < >):\nhttps://api.telegram.org/bot<TOKEN>/deleteWebhook\n2. Βεβαιωθείτε ότι η απάντηση περιέχει {\"ok\":true}.\n3. Στείλτε ξανά το token εδώ.",
     'connect_success' => 'Το bot @:username συνδέθηκε.',
     'connect_bad_token' => 'Το Telegram απέρριψε το token. Ελέγξτε το στο @BotFather.',
     'connect_failed' => 'Αποτυχία σύνδεσης του bot. Ελέγξτε τις ρυθμίσεις webhook και δοκιμάστε ξανά.',

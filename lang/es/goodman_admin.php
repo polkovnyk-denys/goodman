@@ -72,7 +72,7 @@ return [
     'connect_delete_failed' => 'No pudimos eliminar el mensaje. Bórralo del chat y renueva el token en @BotFather.',
     'connect_is_controller' => 'Este bot ya se utiliza como bot controlador.',
     'connect_other_owner' => 'Este bot ya está conectado a otro autor.',
-    'connect_has_webhook' => 'El bot ya tiene un webhook. Desactívalo antes en el servicio anterior.',
+    'connect_has_webhook' => "El bot ya tiene un webhook. Desactívalo antes en el servicio anterior.\n\nCómo eliminar el webhook manualmente:\n1. Abre este enlace en tu navegador, sustituyendo <TOKEN> por el token del bot de @BotFather (sin < >):\nhttps://api.telegram.org/bot<TOKEN>/deleteWebhook\n2. Comprueba que la respuesta incluya {\"ok\":true}.\n3. Envía el token aquí de nuevo.",
     'connect_success' => 'Bot @:username conectado.',
     'connect_bad_token' => 'Telegram rechazó el token. Revísalo en @BotFather.',
     'connect_failed' => 'No se pudo conectar el bot. Verifica la configuración del webhook e inténtalo de nuevo.',
