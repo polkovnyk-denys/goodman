@@ -1280,12 +1280,16 @@ final class GoodmanTest extends TestCase
         $this->assertStringContainsString('@BotFather', $lastFor(301)['text']);
         $push($this->message(301, '995:intl_seller_bot_token', 5));
         $connectedScreen = $lastFor(301);
-        $this->assertSame('Bot @intl_seller_bot connected.', $connectedScreen['text']);
+        $this->assertSame(GoodmanLocale::adminText('en', 'connect_success', ['username' => 'intl_seller_bot']), $connectedScreen['text']);
+        $this->assertStringContainsString('Bot @intl_seller_bot connected.', $connectedScreen['text']);
         $this->assertSame('⚙️ Manage bot', $connectedScreen['reply_markup']['inline_keyboard'][0][0]['text'] ?? null);
 
         $push($this->telegramCallback(301, 'p995|admin:0', 6));
         $cabinet = $lastFor(301);
-        $this->assertSame('Creator studio', $cabinet['text']);
+        $this->assertSame(GoodmanLocale::adminText('en', 'admin_cabinet_title'), $cabinet['text']);
+        $this->assertStringContainsString('Creator studio', $cabinet['text']);
+        $this->assertStringContainsString('Courses —', $cabinet['text']);
+        $this->assertStringContainsString('Telegram Stars', $cabinet['text']);
         $this->assertSame(['🤖 Chat-bot', '💳 Payment systems'], array_column($cabinet['reply_markup']['inline_keyboard'][1], 'text'));
 
         $push($this->telegramCallback(301, 'p995|cb_menu', 7));
@@ -1316,6 +1320,14 @@ final class GoodmanTest extends TestCase
 
         $push($this->telegramCallback(301, 'p995|admin:0', 14));
         $this->assertSame(GoodmanLocale::adminText('km', 'admin_cabinet_title'), $lastFor(301)['text']);
+
+        foreach (array_keys(GoodmanLocale::NAMES) as $locale) {
+            $connected = GoodmanLocale::adminText($locale, 'connect_success', ['username' => 'bot']);
+            $this->assertStringContainsString(GoodmanLocale::adminText($locale, 'btn_manage_bot'), $connected);
+            $cabinetText = GoodmanLocale::adminText($locale, 'admin_cabinet_title');
+            $this->assertSame(5, substr_count($cabinetText, '•'));
+            $this->assertStringContainsString('Telegram Stars', $cabinetText);
+        }
     }
 
     public function test_connecting_bot_with_existing_webhook_shows_manual_delete_instructions(): void
