@@ -292,25 +292,27 @@ trait CustomerCourses
     private function menu(int $user): void
     {
         $buttons = [
-            [$this->button($this->ui($user, 'catalog'), 'catalog:0'), $this->button($this->ui($user, 'my_courses'), 'mine:0')],
-            [$this->button($this->ui($user, 'notifications'), 'notifications'), $this->button($this->ui($user, 'support'), 'support')],
-            [$this->button($this->ui($user, 'language'), 'language')],
+            $this->button($this->ui($user, 'catalog'), 'catalog:0'),
+            $this->button($this->ui($user, 'my_courses'), 'mine:0'),
+            $this->button($this->ui($user, 'notifications'), 'notifications'),
+            $this->button($this->ui($user, 'support'), 'support'),
+            $this->button($this->ui($user, 'language'), 'language'),
         ];
         if ($this->donationsEnabled()) {
-            $buttons[] = [$this->button($this->ui($user, 'donate_button'), 'donate')];
+            $buttons[] = $this->button($this->ui($user, 'donate_button'), 'donate');
         }
         if (in_array($user, $this->admins, true)) {
             $this->saveSession($user, null);
-            $buttons[] = [$this->button('⚙️ Кабинет автора', 'admin:0')];
+            $buttons[] = $this->button('⚙️ Кабинет автора', 'admin:0');
             if ($this->allowProjects) {
-                $buttons[] = [$this->button('🤖 Подключённые боты', 'projects')];
-                $buttons[] = [$this->button('📢 Объявления авторам', 'announcements')];
+                $buttons[] = $this->button('🤖 Подключённые боты', 'projects');
+                $buttons[] = $this->button('📢 Объявления авторам', 'announcements');
             }
         }
         if ($this->control === null && $this->canHandleTickets($user)) {
-            $buttons[] = [$this->button($this->ui($user, 'support_inbox'), 'support_inbox:0')];
+            $buttons[] = $this->button($this->ui($user, 'support_inbox'), 'support_inbox:0');
         }
-        $this->sendSlot($user, 'home_intro', $this->ui($user, 'home_intro'), $buttons, protected: true);
+        $this->sendSlot($user, 'home_intro', $this->ui($user, 'home_intro'), array_chunk($buttons, 2), protected: true);
     }
 
     private function pages(int $user, array $buttons, string $action, int $page, bool $more, array $back): array

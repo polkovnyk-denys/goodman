@@ -1220,6 +1220,12 @@ final class GoodmanTest extends TestCase
             && $request['chat_id'] === 91
             && ($request['reply_markup']['keyboard'][0][0]['text'] ?? null) === '🗓️ Тарифные планы'
             && ($request['reply_markup']['keyboard'][0][1]['text'] ?? null) === '🗃️ Моя подписка');
+
+        $push($this->telegramCallback(17, 'menu', 10));
+        $homeInline = Http::recorded(fn ($request) => str_ends_with($request->url(), '/sendMessage') && $request['chat_id'] === 17)
+            ->last()[0]['reply_markup']['inline_keyboard'];
+        $this->assertSame(['language', 'admin:0'], array_column($homeInline[2], 'callback_data'));
+        $this->assertSame(['projects', 'announcements'], array_column($homeInline[3], 'callback_data'));
     }
 
     private function enableServiceNotifications(): void
