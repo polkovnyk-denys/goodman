@@ -1,0 +1,24 @@
+<IfModule mod_negotiation.c>
+    Options -MultiViews -Indexes
+</IfModule>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Preserve Authorization header across rewrites
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # Allow SSL/TLS validation challenges
+    RewriteRule ^\.well-known/ - [L]
+
+    # Block dotfiles, framework directories, and project files when DocumentRoot is the repo root
+    RewriteRule ^\. - [F,L]
+    RewriteRule ^(?:README\.md|artisan|composer\.(?:json|lock)|package\.json|phpunit\.xml|vite\.config\.js)$ - [F,L]
+    RewriteRule ^(?:app|bootstrap|config|database|documentation|lang|resources|routes|storage|tests|vendor)(?:/|$) - [F,L]
+
+    # Route public requests to public/index.php
+    RewriteRule ^$ public/index.php [L]
+    RewriteCond %{REQUEST_URI} !^/public/
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
