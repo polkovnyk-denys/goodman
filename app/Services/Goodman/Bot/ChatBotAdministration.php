@@ -90,7 +90,6 @@ trait ChatBotAdministration
                 $botRow,
                 [$this->button($this->adminUi($user, 'btn_rename_project'), 'rename_project')],
                 [$this->button($this->adminUi($user, 'btn_terms_support'), 'settings')],
-                [$this->button($this->adminUi($user, 'btn_to_bot_list'), 'menu')],
                 [$this->button($this->adminUi($user, 'btn_back'), 'cb_menu')],
             ]);
 

@@ -171,7 +171,8 @@ trait CourseAdministration
             'students' => $students,
         ]);
         $buttons = [
-            [$this->button($this->adminUi($user, 'btn_add_lesson'), "new_lesson:{$id}"), $this->button($this->adminUi($user, 'btn_edit_lessons'), "edit_lessons:{$id}.0")],
+            [$this->button($this->adminUi($user, 'btn_add_lesson'), "new_lesson:{$id}")],
+            [$this->button($this->adminUi($user, 'btn_edit_lessons'), "edit_lessons:{$id}.0")],
             [$this->button($this->adminUi($user, 'btn_course_settings'), "edit_course:{$id}"), $this->button($this->adminUi($user, 'btn_payments'), "sales:{$id}.0")],
             [$this->button($this->adminUi($user, 'btn_course_actions'), "automation:{$id}.0")],
             $course['published']

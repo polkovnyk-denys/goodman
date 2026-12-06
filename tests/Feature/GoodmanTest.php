@@ -1456,15 +1456,19 @@ final class GoodmanTest extends TestCase
         $cabinet = $lastFor(401);
         $this->assertStringContainsString(GoodmanLocale::adminText('ru', 'project_header_no_bot', ['name' => 'Дизайн-школа']), $cabinet['text']);
         $this->assertStringContainsString(GoodmanLocale::adminText('ru', 'admin_cabinet_title'), $cabinet['text']);
+        $this->assertSame('➕ Создать курс/продукт', $cabinet['reply_markup']['inline_keyboard'][0][0]['text'] ?? null);
 
         // Author can create courses with only title and description (defaults to free and unlimited) before connecting a bot.
         $push($this->telegramCallback(401, "p{$projectId}|new_course", 7));
         $push($this->message(401, 'Курс без бота', 8));
         $this->assertSame(GoodmanLocale::adminText('ru', 'course_prompt_desc'), $lastFor(401)['text']);
         $push($this->message(401, 'Описание', 9));
-        $this->assertStringContainsString('Курс без бота', $lastFor(401)['text']);
-        $this->assertStringContainsString('бесплатно', $lastFor(401)['text']);
-        $this->assertStringContainsString('без ограничения срока', $lastFor(401)['text']);
+        $courseCard = $lastFor(401);
+        $this->assertStringContainsString('Курс без бота', $courseCard['text']);
+        $this->assertStringContainsString('бесплатно', $courseCard['text']);
+        $this->assertStringContainsString('без ограничения срока', $courseCard['text']);
+        $this->assertSame(['➕ Добавить Урок/Товар'], array_column($courseCard['reply_markup']['inline_keyboard'][0], 'text'));
+        $this->assertSame(['✏️ Редактировать уроки'], array_column($courseCard['reply_markup']['inline_keyboard'][1], 'text'));
         $this->assertDatabaseHas('goodman_courses', ['store_id' => $projectId, 'id' => 1, 'title' => 'Курс без бота', 'stars' => 0, 'days' => 0]);
 
         // Editing an existing course via Settings still supports configuring Stars price and access days.
@@ -1507,6 +1511,9 @@ final class GoodmanTest extends TestCase
         $this->assertSame(GoodmanLocale::adminText('ru', 'cb_bots_project_empty', ['name' => 'Дизайн-школа']), $botsEmpty['text']);
         $this->assertSame("p{$projectId}|connect_bot", $botsEmpty['reply_markup']['inline_keyboard'][0][0]['callback_data'] ?? null);
         $this->assertSame("p{$projectId}|rename_project", $botsEmpty['reply_markup']['inline_keyboard'][1][0]['callback_data'] ?? null);
+        $this->assertSame("p{$projectId}|settings", $botsEmpty['reply_markup']['inline_keyboard'][2][0]['callback_data'] ?? null);
+        $this->assertSame("p{$projectId}|cb_menu", $botsEmpty['reply_markup']['inline_keyboard'][3][0]['callback_data'] ?? null);
+        $this->assertArrayNotHasKey(4, $botsEmpty['reply_markup']['inline_keyboard']);
 
         $push($this->telegramCallback(401, "p{$projectId}|rename_project", 21));
         $push($this->message(401, 'Школа UX/UI', 22));
@@ -1531,6 +1538,8 @@ final class GoodmanTest extends TestCase
             'username' => 'first_project_bot',
             'bot_id' => 997,
         ]), $botsConnected['text']);
+        $this->assertSame("p{$projectId}|cb_menu", $botsConnected['reply_markup']['inline_keyboard'][3][0]['callback_data'] ?? null);
+        $this->assertArrayNotHasKey(4, $botsConnected['reply_markup']['inline_keyboard']);
 
         // Disconnecting ONLY the bot keeps the project and its courses active, allowing another bot to connect.
         $push($this->telegramCallback(401, "p{$projectId}|disconnect_bot", 28));
