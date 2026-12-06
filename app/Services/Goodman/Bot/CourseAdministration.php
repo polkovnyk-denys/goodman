@@ -523,9 +523,15 @@ trait CourseAdministration
 
     private function courseInput(int $user, array $session, string $text): void
     {
+        $id = (int) ($session['id'] ?? 0);
         if ($session['step'] === 'description') {
             if ($text === '' || mb_strlen($text) > 1500) {
                 $this->send($user, $this->adminUi($user, 'course_desc_invalid'));
+
+                return;
+            }
+            if ($id === 0) {
+                $this->saveCourse($user, 0, $session['title'], $text, 0, 0);
 
                 return;
             }
@@ -551,13 +557,18 @@ trait CourseAdministration
             return;
         }
         $days = (int) $text;
-        $id = $session['id'];
         if ($id && $days && $this->row('SELECT id FROM {{read:lessons}} WHERE course_id = ? AND delay_days >= ? LIMIT 1', [$id, $days])) {
             $this->send($user, $this->adminUi($user, 'course_days_too_short'));
 
             return;
         }
-        $fields = [$session['title'], $session['description'], $session['stars'], $days];
+        $this->saveCourse($user, $id, $session['title'], $session['description'], $session['stars'], $days);
+    }
+
+    /** Persist a newly created or updated course record and show its card. */
+    private function saveCourse(int $user, int $id, string $title, string $description, int $stars, int $days): void
+    {
+        $fields = [$title, $description, $stars, $days];
         if ($id) {
             $this->query('UPDATE goodman_courses SET title = ?, description = ?, stars = ?, days = ? WHERE {{store}} = store_id AND id = ?', [...$fields, $id]);
         } else {

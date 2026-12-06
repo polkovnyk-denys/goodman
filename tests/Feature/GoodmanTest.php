@@ -421,10 +421,10 @@ final class GoodmanTest extends TestCase
         $this->assertDatabaseHas('goodman_stores', ['id' => 999]);
         $this->course(0, 1);
         $push($this->telegramCallback(42, 'p999|new_course', 4));
-        foreach (['Project course', 'Project description', '80', '7'] as $index => $value) {
+        foreach (['Project course', 'Project description'] as $index => $value) {
             $push($this->message(42, $value, 5 + $index));
         }
-        $this->assertDatabaseHas('goodman_courses', ['store_id' => 999, 'id' => 1, 'title' => 'Project course']);
+        $this->assertDatabaseHas('goodman_courses', ['store_id' => 999, 'id' => 1, 'title' => 'Project course', 'stars' => 0, 'days' => 0]);
         $this->assertDatabaseHas('goodman_courses', ['store_id' => 0, 'id' => 1, 'title' => 'Course']);
         $this->postJson('/api/goodman/telegram?project='.$project->route, $this->message(15, '/start', 1), [
             'X-Telegram-Bot-Api-Secret-Token' => $project->secret,
@@ -1457,12 +1457,26 @@ final class GoodmanTest extends TestCase
         $this->assertStringContainsString(GoodmanLocale::adminText('ru', 'project_header_no_bot', ['name' => 'Дизайн-школа']), $cabinet['text']);
         $this->assertStringContainsString(GoodmanLocale::adminText('ru', 'admin_cabinet_title'), $cabinet['text']);
 
-        // Author can create courses and text lessons before connecting a bot.
+        // Author can create courses with only title and description (defaults to free and unlimited) before connecting a bot.
         $push($this->telegramCallback(401, "p{$projectId}|new_course", 7));
-        foreach (['Курс без бота', 'Описание', '0', '30'] as $index => $value) {
-            $push($this->message(401, $value, 8 + $index));
+        $push($this->message(401, 'Курс без бота', 8));
+        $this->assertSame(GoodmanLocale::adminText('ru', 'course_prompt_desc'), $lastFor(401)['text']);
+        $push($this->message(401, 'Описание', 9));
+        $this->assertStringContainsString('Курс без бота', $lastFor(401)['text']);
+        $this->assertStringContainsString('бесплатно', $lastFor(401)['text']);
+        $this->assertStringContainsString('без ограничения срока', $lastFor(401)['text']);
+        $this->assertDatabaseHas('goodman_courses', ['store_id' => $projectId, 'id' => 1, 'title' => 'Курс без бота', 'stars' => 0, 'days' => 0]);
+
+        // Editing an existing course via Settings still supports configuring Stars price and access days.
+        $push($this->telegramCallback(401, "p{$projectId}|edit_course:1", 210));
+        foreach (['Курс без бота', 'Описание', '50', '30'] as $index => $value) {
+            $push($this->message(401, $value, 211 + $index));
         }
-        $this->assertDatabaseHas('goodman_courses', ['store_id' => $projectId, 'id' => 1, 'title' => 'Курс без бота']);
+        $this->assertDatabaseHas('goodman_courses', ['store_id' => $projectId, 'id' => 1, 'stars' => 50, 'days' => 30]);
+        $push($this->telegramCallback(401, "p{$projectId}|edit_course:1", 215));
+        foreach (['Курс без бота', 'Описание', '0', '30'] as $index => $value) {
+            $push($this->message(401, $value, 216 + $index));
+        }
 
         // Bot-dependent actions fail gracefully with a prompt to connect a bot.
         $push($this->telegramCallback(401, "p{$projectId}|cb_sub_add", 12));
