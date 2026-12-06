@@ -112,7 +112,7 @@ trait CheckoutAdministration
         $toggle = $enabled ? 'off' : 'on';
         $this->send($user, $text, [
             [$this->button($this->adminUi($user, $enabled ? 'btn_disable' : 'btn_enable'), "ext_stars_toggle:{$toggle}")],
-            [$this->button($this->adminUi($user, 'btn_settings_bot'), 'settings')],
+            [$this->button($this->adminUi($user, 'cb_msgs'), 'cb_msgs:menu'), $this->button($this->adminUi($user, 'btn_support_team'), 'support_team:0')],
             [$this->button($this->adminUi($user, 'btn_to_payment_systems'), 'ext_cfg')],
         ]);
     }

@@ -89,7 +89,6 @@ trait ChatBotAdministration
             $this->send($user, $text, [
                 $botRow,
                 [$this->button($this->adminUi($user, 'btn_rename_project'), 'rename_project')],
-                [$this->button($this->adminUi($user, 'btn_terms_support'), 'settings')],
                 [$this->button($this->adminUi($user, 'btn_back'), 'cb_menu')],
             ]);
 
@@ -100,7 +99,6 @@ trait ChatBotAdministration
         if ($this->allowProjects) {
             $buttons[] = [$this->button($this->adminUi($user, 'btn_connected_bots'), 'projects')];
         }
-        $buttons[] = [$this->button($this->adminUi($user, 'btn_terms_support'), 'settings')];
         $buttons[] = [$this->button($this->adminUi($user, 'btn_back'), 'cb_menu')];
         $this->send($user, $this->adminUi($user, 'cb_bots_main_text'), $buttons);
     }

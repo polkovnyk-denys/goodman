@@ -151,7 +151,19 @@ final class GoodmanTest extends TestCase
         $headers = ['X-Telegram-Bot-Api-Secret-Token' => config('goodman.webhook_secret')];
         $push = fn (array $update) => $this->postJson('/api/goodman/telegram', $update, $headers)->assertNoContent();
         $push($this->telegramCallback(17, 'welcome_setting:welcome_ka', 1));
+        $welcomePrompt = Http::recorded(fn ($request) => str_ends_with($request->url(), '/sendMessage') && $request['chat_id'] === 17)->last()[0];
+        $this->assertSame('cb_msgs:welcome', $welcomePrompt['reply_markup']['inline_keyboard'][0][0]['callback_data'] ?? null);
         $push($this->message(17, 'მოგესალმებით!', 2));
+        $afterWelcomeSave = Http::recorded(fn ($request) => str_ends_with($request->url(), '/sendMessage') && $request['chat_id'] === 17)->last()[0];
+        $this->assertStringStartsWith('✉️ Приветствия при /start', $afterWelcomeSave['text']);
+        $push($this->telegramCallback(17, 'support_team:0', 18));
+        $supportTeamScreen = Http::recorded(fn ($request) => str_ends_with($request->url(), '/sendMessage') && $request['chat_id'] === 17)->last()[0];
+        $this->assertSame('welcome_setting:support', $supportTeamScreen['reply_markup']['inline_keyboard'][1][0]['callback_data'] ?? null);
+        $push($this->telegramCallback(17, 'welcome_setting:support', 19));
+        $supportPrompt = Http::recorded(fn ($request) => str_ends_with($request->url(), '/sendMessage') && $request['chat_id'] === 17)->last()[0];
+        $this->assertSame('support_team:0', $supportPrompt['reply_markup']['inline_keyboard'][0][0]['callback_data'] ?? null);
+        $push($this->message(17, '@helper_team', 20));
+        $this->assertDatabaseHas('goodman_bot_settings', ['store_id' => 0, 'name' => 'support', 'value' => 'helper_team']);
         $push($this->telegramCallback(17, 'welcome_setting:default_language', 3));
         $push($this->message(17, 'ka', 4));
         $push($this->telegramCallback(17, 'welcome_setting:ask_language', 5));
@@ -1519,9 +1531,8 @@ final class GoodmanTest extends TestCase
         $this->assertSame(GoodmanLocale::adminText('ru', 'cb_bots_project_empty', ['name' => 'Дизайн-школа']), $botsEmpty['text']);
         $this->assertSame("p{$projectId}|connect_bot", $botsEmpty['reply_markup']['inline_keyboard'][0][0]['callback_data'] ?? null);
         $this->assertSame("p{$projectId}|rename_project", $botsEmpty['reply_markup']['inline_keyboard'][1][0]['callback_data'] ?? null);
-        $this->assertSame("p{$projectId}|settings", $botsEmpty['reply_markup']['inline_keyboard'][2][0]['callback_data'] ?? null);
-        $this->assertSame("p{$projectId}|cb_menu", $botsEmpty['reply_markup']['inline_keyboard'][3][0]['callback_data'] ?? null);
-        $this->assertArrayNotHasKey(4, $botsEmpty['reply_markup']['inline_keyboard']);
+        $this->assertSame("p{$projectId}|cb_menu", $botsEmpty['reply_markup']['inline_keyboard'][2][0]['callback_data'] ?? null);
+        $this->assertArrayNotHasKey(3, $botsEmpty['reply_markup']['inline_keyboard']);
 
         $push($this->telegramCallback(401, "p{$projectId}|rename_project", 21));
         $push($this->message(401, 'Школа UX/UI', 22));
@@ -1546,8 +1557,8 @@ final class GoodmanTest extends TestCase
             'username' => 'first_project_bot',
             'bot_id' => 997,
         ]), $botsConnected['text']);
-        $this->assertSame("p{$projectId}|cb_menu", $botsConnected['reply_markup']['inline_keyboard'][3][0]['callback_data'] ?? null);
-        $this->assertArrayNotHasKey(4, $botsConnected['reply_markup']['inline_keyboard']);
+        $this->assertSame("p{$projectId}|cb_menu", $botsConnected['reply_markup']['inline_keyboard'][2][0]['callback_data'] ?? null);
+        $this->assertArrayNotHasKey(3, $botsConnected['reply_markup']['inline_keyboard']);
 
         // Disconnecting ONLY the bot keeps the project and its courses active, allowing another bot to connect.
         $push($this->telegramCallback(401, "p{$projectId}|disconnect_bot", 28));

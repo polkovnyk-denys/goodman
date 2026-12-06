@@ -44,7 +44,7 @@ trait CourseAdministration
             'publish', 'hide' => $this->publish($user, $id, $action === 'publish'),
             'share' => $this->share($user, $id),
             'refund_info', 'refund_confirm' => $this->refund($user, $id, $action === 'refund_confirm'),
-            'settings' => $this->botSettings($user),
+            'settings' => $this->chatBotsMenu($user),
             'new_rule' => $this->newRule($user, $id),
             'rule_info' => $this->ruleInfo($user, $id),
             'rule_on', 'rule_off' => $this->toggleRule($user, $id, $action === 'rule_on'),
@@ -234,7 +234,7 @@ trait CourseAdministration
                     ]);
                 } else {
                     $this->send($user, $this->adminUi($user, 'publish_need_terms'), [
-                        [$this->button($this->adminUi($user, 'btn_settings_bot'), 'settings')],
+                        [$this->button($this->adminUi($user, 'cb_msgs'), 'cb_msgs:menu'), $this->button($this->adminUi($user, 'btn_support_team'), 'support_team:0')],
                         [$this->button($this->adminUi($user, 'btn_to_course'), "admin_course:{$id}")],
                     ]);
                 }
@@ -270,17 +270,6 @@ trait CourseAdministration
         ]);
     }
 
-    private function botSettings(int $user): void
-    {
-        $this->saveSession($user, null);
-        $buttons = [];
-        foreach ($this->botSettingLabels($user) as $name => $label) {
-            $buttons[] = [$this->button($label, "welcome_setting:{$name}")];
-        }
-        $buttons[] = [$this->button($this->adminUi($user, 'btn_admin_cabinet'), 'admin:0')];
-        $this->send($user, $this->adminUi($user, 'bot_settings_title'), $buttons);
-    }
-
     private function botSettingLabels(int $user): array
     {
         $labels = [];
@@ -292,6 +281,16 @@ trait CourseAdministration
         }
 
         return $labels;
+    }
+
+    private function settingReturnAction(string $name): string
+    {
+        return match ($name) {
+            'support' => 'support_team:0',
+            'default_language', 'ask_language' => 'cb_lang',
+            'terms' => 'cb_msgs:menu',
+            default => 'cb_msgs:welcome',
+        };
     }
 
     private function beginSetting(int $user, string $name): void
@@ -308,7 +307,7 @@ trait CourseAdministration
             default => $this->adminUi($user, 'setting_prompt_welcome'),
         };
         $this->saveSession($user, ['type' => 'setting', 'name' => $name]);
-        $this->send($user, $labels[$name]."\n".$prompt, [[$this->button($this->adminUi($user, 'btn_cancel'), 'settings')]]);
+        $this->send($user, $labels[$name]."\n\n".$prompt, [[$this->button($this->adminUi($user, 'btn_cancel'), $this->settingReturnAction($name))]]);
     }
 
     private function settingInput(int $user, string $name, string $value): void
@@ -330,7 +329,12 @@ trait CourseAdministration
             return;
         }
         $this->setSetting($name, $value);
-        $this->botSettings($user);
+        match ($name) {
+            'support' => $this->supportTeam($user, 0),
+            'default_language', 'ask_language' => $this->languageSettingsMenu($user),
+            'terms' => $this->botMessagesMenu($user, 'menu'),
+            default => $this->botMessagesMenu($user, 'welcome'),
+        };
     }
 
     private function saveSession(int $user, ?array $data): void

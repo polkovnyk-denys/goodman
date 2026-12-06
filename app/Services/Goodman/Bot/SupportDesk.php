@@ -358,11 +358,19 @@ trait SupportDesk
         $limit = GoodmanConfig::PAGE + 1;
         $agents = $this->query('SELECT user_id FROM {{read:support_agents}} ORDER BY user_id LIMIT ? OFFSET ?',
             [$limit, $page * GoodmanConfig::PAGE])->fetchAll(PDO::FETCH_COLUMN);
-        $buttons = [[$this->button($this->adminUi($user, 'btn_add_agent'), 'support_add')]];
+        $buttons = [
+            [$this->button($this->adminUi($user, 'btn_add_agent'), 'support_add')],
+            [$this->button($this->adminUi($user, 'setting_support'), 'welcome_setting:support')],
+        ];
         foreach (array_slice($agents, 0, GoodmanConfig::PAGE) as $agent) {
             $buttons[] = [$this->button($this->adminUi($user, 'btn_remove_agent', ['id' => $agent]), "support_remove:{$agent}")];
         }
-        $this->send($user, $this->adminUi($user, 'support_team_text'), $this->pages($user, $buttons, 'support_team:', $page, count($agents) === $limit,
+        $text = $this->adminUi($user, 'support_team_text');
+        $contact = $this->setting('support', $this->support);
+        if ($contact !== '') {
+            $text .= "\n\n🤝 @{$contact}";
+        }
+        $this->send($user, $text, $this->pages($user, $buttons, 'support_team:', $page, count($agents) === $limit,
             [$this->button($this->adminUi($user, 'btn_admin_cabinet'), 'admin:0')], true));
     }
 
