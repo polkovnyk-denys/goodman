@@ -150,14 +150,19 @@ trait ManagesProjects
         );
     }
 
-    private function send(int $user, string $text, array $rows): void
+    private function send(int $user, string $text, array $rows, bool $boldHeading = true): void
     {
-        ($this->controller)('sendMessage', [
+        $payload = [
             'chat_id' => $user,
             'text' => $text,
             'link_preview_options' => ['is_disabled' => true],
             'reply_markup' => ['inline_keyboard' => $rows],
-        ]);
+        ];
+        $entities = $boldHeading ? TelegramApi::boldHeadingEntities($text) : [];
+        if ($entities !== []) {
+            $payload['entities'] = $entities;
+        }
+        ($this->controller)('sendMessage', $payload);
     }
 
     private function list(int $user, int $page = 0): void

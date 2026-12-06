@@ -637,6 +637,9 @@ final class GoodmanTest extends TestCase
         };
 
         $push($this->telegramCallback(17, 'cb_menu', 1));
+        $cbMenuMsg = Http::recorded(fn ($request) => str_ends_with($request->url(), '/sendMessage') && $request['chat_id'] === 17)->last()[0];
+        $this->assertStringStartsWith("🤖 Мой бот\n\nУправление ботом", $cbMenuMsg['text']);
+        $this->assertSame([['type' => 'bold', 'offset' => 0, 'length' => 10]], $cbMenuMsg['entities'] ?? null);
         $this->assertSame([
             'cb_bots', 'cb_lang', 'cb_tz', 'cb_msgs:menu', 'cb_utm:0', 'cb_forms:0',
             'broadcast:0', 'cb_ref', 'cb_protect', 'cb_sub', 'cb_gift', 'cb_donate', 'cb_promo:0', 'admin:0',
@@ -1456,14 +1459,19 @@ final class GoodmanTest extends TestCase
         $cabinet = $lastFor(401);
         $this->assertStringContainsString(GoodmanLocale::adminText('ru', 'project_header_no_bot', ['name' => 'Дизайн-школа']), $cabinet['text']);
         $this->assertStringContainsString(GoodmanLocale::adminText('ru', 'admin_cabinet_title'), $cabinet['text']);
+        $this->assertSame('bold', $cabinet['entities'][0]['type'] ?? null);
+        $this->assertSame(14, $cabinet['entities'][0]['length'] ?? null);
         $this->assertSame('➕ Создать курс/продукт', $cabinet['reply_markup']['inline_keyboard'][0][0]['text'] ?? null);
 
         // Author can create courses with only title and description (defaults to free and unlimited) before connecting a bot.
         $push($this->telegramCallback(401, "p{$projectId}|new_course", 7));
+        $this->assertArrayNotHasKey('entities', $lastFor(401)->data());
         $push($this->message(401, 'Курс без бота', 8));
         $this->assertSame(GoodmanLocale::adminText('ru', 'course_prompt_desc'), $lastFor(401)['text']);
         $push($this->message(401, 'Описание', 9));
         $courseCard = $lastFor(401);
+        $this->assertStringStartsWith("Курс без бота\n\nКурс #1", $courseCard['text']);
+        $this->assertSame([['type' => 'bold', 'offset' => 0, 'length' => 13]], $courseCard['entities'] ?? null);
         $this->assertStringContainsString('Курс без бота', $courseCard['text']);
         $this->assertStringContainsString('бесплатно', $courseCard['text']);
         $this->assertStringContainsString('без ограничения срока', $courseCard['text']);
@@ -1606,6 +1614,8 @@ final class GoodmanTest extends TestCase
 
         $adminMsg = $lastFor(17);
         $this->assertStringContainsString('🛡️ Админка платформы', $adminMsg['text']);
+        $this->assertSame('bold', $adminMsg['entities'][0]['type'] ?? null);
+        $this->assertSame(0, $adminMsg['entities'][0]['offset'] ?? null);
         $this->assertStringContainsString('Активных проектов: 1', $adminMsg['text']);
         $this->assertStringContainsString('Открытых тикетов поддержки: 1', $adminMsg['text']);
         $this->assertSame(['announcements', 'admin_support_inbox'], array_column($adminMsg['reply_markup']['inline_keyboard'][0], 'callback_data'));

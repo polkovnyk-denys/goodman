@@ -418,13 +418,13 @@ trait CourseAutomation
                         '{username}' => ! empty($sub['username']) ? '@'.$sub['username'] : '',
                     ]);
                 }
-                $this->send($user, $value, protected: true);
+                $this->send($user, $value, protected: true, boldHeading: false);
 
                 return;
             case 'link':
                 [$url, $text] = array_pad(explode("\n", $value, 2), 2, '');
                 $label = $this->ui($user, 'open_link');
-                $this->send($user, trim($text) ?: $label, [[['text' => $label, 'url' => trim($url)]]], protected: true);
+                $this->send($user, trim($text) ?: $label, [[['text' => $label, 'url' => trim($url)]]], protected: true, boldHeading: false);
 
                 return;
             case 'course':

@@ -10,6 +10,7 @@ use App\Services\Goodman\Notifications\ServiceNotifications;
 use App\Services\Goodman\Payments\CheckoutError;
 use App\Services\Goodman\Payments\GoodmanCheckout;
 use App\Services\Goodman\Persistence\GoodmanDatabase;
+use App\Services\Goodman\Telegram\TelegramApi;
 use App\Services\Goodman\Telegram\TelegramError;
 use Closure;
 use DateTimeZone;
@@ -185,9 +186,13 @@ final class GoodmanBot
         $this->update($update);
     }
 
-    private function send(int $user, string $text, array $buttons = [], bool $protected = false): void
+    private function send(int $user, string $text, array $buttons = [], bool $protected = false, bool $boldHeading = true, ?array $entities = null): void
     {
         $data = ['chat_id' => $user, 'text' => $text, 'link_preview_options' => ['is_disabled' => true]];
+        $resolvedEntities = $entities ?? ($boldHeading ? TelegramApi::boldHeadingEntities($text) : []);
+        if ($resolvedEntities !== []) {
+            $data['entities'] = $resolvedEntities;
+        }
         if ($buttons !== []) {
             $data['reply_markup'] = ['inline_keyboard' => $buttons];
         }

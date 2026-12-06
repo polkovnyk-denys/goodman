@@ -31,6 +31,38 @@ final class TelegramApi
         return "https://api.telegram.org/bot{$this->token}/{$method}";
     }
 
+    /** Build a bold entity covering the leading title line when text starts with "Title\n\nBody". */
+    public static function boldHeadingEntities(string $text): array
+    {
+        if (! preg_match('/^([^\n]+)\n\n/u', $text, $match)) {
+            return [];
+        }
+
+        $length = self::utf16Length($match[1]);
+
+        return $length > 0 ? [['type' => 'bold', 'offset' => 0, 'length' => $length]] : [];
+    }
+
+    /** Build a bold entity for the first occurrence of a single-line heading within text. */
+    public static function boldLineEntity(string $text, string $line): ?array
+    {
+        $pos = strpos($text, $line);
+        if ($pos === false || $line === '') {
+            return null;
+        }
+
+        return [
+            'type' => 'bold',
+            'offset' => self::utf16Length(substr($text, 0, $pos)),
+            'length' => self::utf16Length($line),
+        ];
+    }
+
+    private static function utf16Length(string $text): int
+    {
+        return (int) (strlen(mb_convert_encoding($text, 'UTF-16BE', 'UTF-8')) / 2);
+    }
+
     private function result(string $method, Response $response): mixed
     {
         $data = $response->json();

@@ -138,7 +138,7 @@ trait CustomerCourses
             });
             $welcome = $this->setting('welcome_'.$this->language($user));
             if ($welcome !== '') {
-                $this->send($user, $welcome, protected: true);
+                $this->send($user, $welcome, protected: true, boldHeading: false);
             }
         }
         $this->syncSubscriberProfile($user);
@@ -365,7 +365,7 @@ trait CustomerCourses
             $buttons[] = [$this->button($label, "course:{$course['id']}")];
         }
         $title = $mine ? $this->ui($user, 'my_courses') : $this->ui($user, 'course_catalog');
-        $text = $courses ? $title : $title."\n".$this->ui($user, 'no_courses');
+        $text = $courses ? $title : $title."\n\n".$this->ui($user, 'no_courses');
         $paged = $this->pages($user, $buttons, $mine ? 'mine:' : 'catalog:', $page, count($courses) === $limit,
             [$this->button($this->ui($user, 'home'), 'menu')]);
         if ($mine) {
@@ -542,7 +542,7 @@ trait CustomerCourses
             $buttons[] = [$this->button($icon.$lesson['title'], "lesson:{$lesson['id']}")];
         }
         $progress = $this->ui($user, 'progress', ['done' => $done, 'total' => $total]);
-        $this->send($user, "{$course['title']}\n{$progress}",
+        $this->send($user, "{$course['title']}\n\n{$progress}",
             $this->pages($user, $buttons, "learn:{$id}.", $page, count($lessons) === $limit,
                 [$this->button($this->ui($user, 'my_courses'), 'mine:0')]), protected: true);
     }
@@ -579,7 +579,7 @@ trait CustomerCourses
     private function sendMaterial(int $user, string $kind, ?string $file, string $body, array $buttons, bool $protected = true): void
     {
         if ($kind === 'text') {
-            $this->send($user, $body, $buttons, $protected);
+            $this->send($user, $body, $buttons, $protected, boldHeading: false);
 
             return;
         }

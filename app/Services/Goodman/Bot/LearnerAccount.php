@@ -123,7 +123,7 @@ trait LearnerAccount
             return;
         }
 
-        $lines = [$this->ui($user, 'subscriptions_title')];
+        $lines = [$this->ui($user, 'subscriptions_title'), ''];
         $buttons = [];
         foreach (array_slice($active, 0, GoodmanConfig::PAGE) as $item) {
             $expiry = $item['expires_at'] !== null

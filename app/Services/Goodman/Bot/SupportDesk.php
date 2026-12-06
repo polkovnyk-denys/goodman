@@ -91,7 +91,7 @@ trait SupportDesk
             default => [$this->ui($user, 'my_tickets'), 'support_mine:'],
         };
         if (! $items) {
-            $title .= "\n".$this->ui($user, 'no_tickets');
+            $title .= "\n\n".$this->ui($user, 'no_tickets');
         }
         if ($list !== 'mine') {
             $buttons[] = [$list === 'open'

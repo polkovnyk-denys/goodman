@@ -6,6 +6,7 @@ namespace App\Services\Goodman\Bot;
 
 use App\Services\Goodman\GoodmanConfig;
 use App\Services\Goodman\GoodmanLocale;
+use App\Services\Goodman\Telegram\TelegramApi;
 
 trait CourseAdministration
 {
@@ -133,7 +134,9 @@ trait CourseAdministration
         if ($this->project !== null) {
             $buttons[] = [$this->button($this->adminUi($user, 'btn_disconnect'), 'disconnect')];
         }
-        $text = $this->adminUi($user, 'admin_cabinet_title');
+        $cabinet = $this->adminUi($user, 'admin_cabinet_title');
+        $text = $cabinet;
+        $entities = null;
         if ($this->project !== null) {
             if (! $this->hasBot()) {
                 $header = $this->adminUi($user, 'project_header_no_bot', ['name' => $this->projectTitle()]);
@@ -142,10 +145,14 @@ trait CourseAdministration
             } else {
                 $header = '🤖 @'.$this->botUsername();
             }
-            $text = "{$header}\n\n{$text}";
+            $text = "{$header}\n\n{$cabinet}";
+            $cabinetTitle = explode("\n", $cabinet, 2)[0];
+            $entity = TelegramApi::boldLineEntity($text, $cabinetTitle);
+            $entities = $entity !== null ? [$entity] : [];
         }
         $this->send($user, $text,
-            $this->pages($user, $buttons, 'admin:', $page, count($courses) === $limit, [$this->button($this->adminUi($user, 'btn_home'), 'menu')], true));
+            $this->pages($user, $buttons, 'admin:', $page, count($courses) === $limit, [$this->button($this->adminUi($user, 'btn_home'), 'menu')], true),
+            entities: $entities);
     }
 
     private function adminCourse(int $user, int $id): void

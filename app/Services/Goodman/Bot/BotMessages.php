@@ -99,7 +99,7 @@ trait BotMessages
 
             return;
         }
-        $this->send($user, $text, $buttons, $protected);
+        $this->send($user, $text, $buttons, $protected, boldHeading: ($custom['body'] ?? '') === '');
     }
 
     private function configuredLegalSlots(string $locale): array
