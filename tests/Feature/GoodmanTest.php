@@ -1329,7 +1329,7 @@ final class GoodmanTest extends TestCase
         $this->assertStringContainsString('Creator studio', $cabinet['text']);
         $this->assertStringContainsString('Courses —', $cabinet['text']);
         $this->assertStringContainsString('Telegram Stars', $cabinet['text']);
-        $this->assertSame(['🤖 Bot', '💳 Payment systems'], array_column($cabinet['reply_markup']['inline_keyboard'][1], 'text'));
+        $this->assertSame(['🤖 My bot', '💳 Payment systems'], array_column($cabinet['reply_markup']['inline_keyboard'][1], 'text'));
 
         $push($this->telegramCallback(301, "p{$projectId}|cb_menu", 9));
         $this->assertStringContainsString('Manage bots, messages, traffic, protection, and monetization.', $lastFor(301)['text']);
