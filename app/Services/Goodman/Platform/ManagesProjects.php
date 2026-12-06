@@ -289,7 +289,21 @@ trait ManagesProjects
         $this->query('DELETE FROM goodman_admin_sessions WHERE store_id = ? AND user_id = ?', [$id, $user]);
         $this->setAuthorInputState($user, 'rename:'.$id);
         $this->send($user, $this->authorUi($user, 'project_rename_prompt'), [
-            [['text' => $this->authorUi($user, 'btn_cancel'), 'callback_data' => "p{$id}|cb_bots"]],
+            [['text' => $this->authorUi($user, 'btn_cancel'), 'callback_data' => "p{$id}|project_settings"]],
+        ]);
+    }
+
+    /** Render the project settings menu with rename and delete actions. */
+    private function projectSettings(int $user, array $project): void
+    {
+        $this->query('DELETE FROM goodman_announcement_drafts WHERE author_id = ?', [$user]);
+        $id = (int) $project['id'];
+        $this->select($user, $id);
+        $name = $this->projectDisplayName($project);
+        $this->send($user, $this->authorUi($user, 'project_settings_screen', ['name' => $name]), [
+            [['text' => $this->authorUi($user, 'btn_rename_project'), 'callback_data' => "p{$id}|rename_project"]],
+            [['text' => $this->authorUi($user, 'btn_disconnect'), 'callback_data' => "p{$id}|disconnect"]],
+            [['text' => $this->authorUi($user, 'btn_back'), 'callback_data' => "p{$id}|admin:0"]],
         ]);
     }
 
@@ -307,14 +321,14 @@ trait ManagesProjects
         if ($name === null) {
             $this->setAuthorInputState($user, 'rename:'.$projectId);
             $this->send($user, $this->authorUi($user, 'project_name_invalid'), [
-                [['text' => $this->authorUi($user, 'btn_cancel'), 'callback_data' => "p{$projectId}|cb_bots"]],
+                [['text' => $this->authorUi($user, 'btn_cancel'), 'callback_data' => "p{$projectId}|project_settings"]],
             ]);
 
             return;
         }
         $this->query('UPDATE goodman_projects SET name = ? WHERE id = ?', [$name, $projectId]);
         $this->send($user, $this->authorUi($user, 'project_renamed', ['name' => $name]), [
-            [['text' => $this->authorUi($user, 'btn_to_bot_settings'), 'callback_data' => "p{$projectId}|cb_bots"]],
+            [['text' => $this->authorUi($user, 'btn_project_settings'), 'callback_data' => "p{$projectId}|project_settings"]],
             [['text' => $this->authorUi($user, 'btn_admin_cabinet'), 'callback_data' => "p{$projectId}|admin:0"]],
             [['text' => $this->authorUi($user, 'btn_to_projects'), 'callback_data' => 'projects']],
         ]);
@@ -549,7 +563,7 @@ trait ManagesProjects
                 : $this->authorUi($user, 'disconnect_project_confirm_text', ['name' => $this->projectDisplayName($project)]);
             $this->send($user, $text, [
                 [['text' => $this->authorUi($user, 'btn_confirm_disconnect'), 'callback_data' => "p{$id}|disconnect_confirm"]],
-                [['text' => $this->authorUi($user, 'btn_cancel'), 'callback_data' => "p{$id}|admin:0"]],
+                [['text' => $this->authorUi($user, 'btn_cancel'), 'callback_data' => "p{$id}|project_settings"]],
             ]);
 
             return;

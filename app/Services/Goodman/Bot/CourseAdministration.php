@@ -132,7 +132,7 @@ trait CourseAdministration
             $buttons[] = [$this->button($prefix.$course['title'], "admin_course:{$course['id']}")];
         }
         if ($this->project !== null) {
-            $buttons[] = [$this->button($this->adminUi($user, 'btn_disconnect'), 'disconnect')];
+            $buttons[] = [$this->button($this->adminUi($user, 'btn_project_settings'), 'project_settings')];
         }
         $cabinet = $this->adminUi($user, 'admin_cabinet_title');
         $text = $cabinet;

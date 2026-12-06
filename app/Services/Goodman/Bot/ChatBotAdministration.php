@@ -88,7 +88,6 @@ trait ChatBotAdministration
 
             $this->send($user, $text, [
                 $botRow,
-                [$this->button($this->adminUi($user, 'btn_rename_project'), 'rename_project')],
                 [$this->button($this->adminUi($user, 'btn_back'), 'cb_menu')],
             ]);
 

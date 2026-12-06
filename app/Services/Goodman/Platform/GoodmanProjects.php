@@ -267,19 +267,21 @@ final class GoodmanProjects
 
                 return true;
             }
-            if (preg_match('/^(?:bot|rename):([1-9][0-9]{0,17})$/D', $previousInputState, $cancelTarget)) {
-                $targetId = (int) $cancelTarget[1];
+            if (preg_match('/^(bot|rename):([1-9][0-9]{0,17})$/D', $previousInputState, $cancelTarget)) {
+                $targetId = (int) $cancelTarget[2];
                 $project = $this->mayManage($user, $targetId)
                     ? $this->query('SELECT * FROM goodman_projects WHERE id = ? AND enabled = 1', [$targetId])->fetch()
                     : false;
-                if ($project) {
+                if (! $project) {
+                    $this->list($user);
+                } elseif ($cancelTarget[1] === 'rename') {
+                    $this->projectSettings($user, $project);
+                } else {
                     $this->select($user, $targetId);
                     $this->bot($project, true)->updateManaged([
                         'update_id' => $update['update_id'],
                         'callback_query' => ['id' => '0', 'from' => ['id' => $user], 'data' => 'cb_bots', 'message' => ['chat' => ['id' => $user, 'type' => 'private']]],
                     ]);
-                } else {
-                    $this->list($user);
                 }
 
                 return true;
@@ -322,6 +324,12 @@ final class GoodmanProjects
             if (! $project) {
                 $this->answer($callback);
                 $this->list($user);
+
+                return true;
+            }
+            if ($action[2] === 'project_settings') {
+                $this->answer($callback);
+                $this->projectSettings($user, $project);
 
                 return true;
             }

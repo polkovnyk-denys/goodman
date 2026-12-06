@@ -1473,6 +1473,9 @@ final class GoodmanTest extends TestCase
         $this->assertStringContainsString(GoodmanLocale::adminText('ru', 'admin_cabinet_title'), $cabinet['text']);
         $this->assertSame('bold', $cabinet['entities'][0]['type'] ?? null);
         $this->assertSame(14, $cabinet['entities'][0]['length'] ?? null);
+        $cabinetButtons = array_column(array_merge(...$cabinet['reply_markup']['inline_keyboard']), 'callback_data');
+        $this->assertContains("p{$projectId}|project_settings", $cabinetButtons);
+        $this->assertNotContains("p{$projectId}|disconnect", $cabinetButtons);
         $this->assertSame('➕ Создать курс/продукт', $cabinet['reply_markup']['inline_keyboard'][0][0]['text'] ?? null);
 
         // Author can create courses with only title and description (defaults to free and unlimited) before connecting a bot.
@@ -1525,18 +1528,33 @@ final class GoodmanTest extends TestCase
         $push($this->telegramCallback(401, "p{$projectId}|share:1", 19));
         $this->assertSame(GoodmanLocale::adminText('ru', 'bot_required_for_action'), $lastFor(401)['text']);
 
-        // Manage project name & bot inside "Чат-бот -> Чат-боты".
+        // Manage connected bot inside "Мой бот -> Статус бота" and rename/delete inside "Настройка проекта".
         $push($this->telegramCallback(401, "p{$projectId}|cb_bots", 20));
         $botsEmpty = $lastFor(401);
         $this->assertSame(GoodmanLocale::adminText('ru', 'cb_bots_project_empty', ['name' => 'Дизайн-школа']), $botsEmpty['text']);
         $this->assertSame("p{$projectId}|connect_bot", $botsEmpty['reply_markup']['inline_keyboard'][0][0]['callback_data'] ?? null);
-        $this->assertSame("p{$projectId}|rename_project", $botsEmpty['reply_markup']['inline_keyboard'][1][0]['callback_data'] ?? null);
-        $this->assertSame("p{$projectId}|cb_menu", $botsEmpty['reply_markup']['inline_keyboard'][2][0]['callback_data'] ?? null);
-        $this->assertArrayNotHasKey(3, $botsEmpty['reply_markup']['inline_keyboard']);
+        $this->assertSame("p{$projectId}|cb_menu", $botsEmpty['reply_markup']['inline_keyboard'][1][0]['callback_data'] ?? null);
+        $this->assertArrayNotHasKey(2, $botsEmpty['reply_markup']['inline_keyboard']);
+
+        $push($this->telegramCallback(401, "p{$projectId}|project_settings", 200));
+        $projectSettings = $lastFor(401);
+        $this->assertStringStartsWith('⚙️ Настройка проекта «Дизайн-школа»', $projectSettings['text']);
+        $this->assertSame('bold', $projectSettings['entities'][0]['type'] ?? null);
+        $this->assertSame(0, $projectSettings['entities'][0]['offset'] ?? null);
+        $this->assertSame("p{$projectId}|rename_project", $projectSettings['reply_markup']['inline_keyboard'][0][0]['callback_data'] ?? null);
+        $this->assertSame("p{$projectId}|disconnect", $projectSettings['reply_markup']['inline_keyboard'][1][0]['callback_data'] ?? null);
+        $this->assertSame('🗑 Удалить проект', $projectSettings['reply_markup']['inline_keyboard'][1][0]['text'] ?? null);
+        $this->assertSame("p{$projectId}|admin:0", $projectSettings['reply_markup']['inline_keyboard'][2][0]['callback_data'] ?? null);
+
+        $push($this->telegramCallback(401, "p{$projectId}|rename_project", 201));
+        $push($this->message(401, '/cancel', 202));
+        $this->assertStringStartsWith('⚙️ Настройка проекта «Дизайн-школа»', $lastFor(401)['text']);
 
         $push($this->telegramCallback(401, "p{$projectId}|rename_project", 21));
         $push($this->message(401, 'Школа UX/UI', 22));
-        $this->assertSame(GoodmanLocale::adminText('ru', 'project_renamed', ['name' => 'Школа UX/UI']), $lastFor(401)['text']);
+        $renamedMsg = $lastFor(401);
+        $this->assertSame(GoodmanLocale::adminText('ru', 'project_renamed', ['name' => 'Школа UX/UI']), $renamedMsg['text']);
+        $this->assertSame("p{$projectId}|project_settings", $renamedMsg['reply_markup']['inline_keyboard'][0][0]['callback_data'] ?? null);
         $push($this->telegramCallback(401, 'projects', 23));
         $this->assertSame('🗂 Школа UX/UI', $lastFor(401)['reply_markup']['inline_keyboard'][0][0]['text'] ?? null);
 
@@ -1557,8 +1575,8 @@ final class GoodmanTest extends TestCase
             'username' => 'first_project_bot',
             'bot_id' => 997,
         ]), $botsConnected['text']);
-        $this->assertSame("p{$projectId}|cb_menu", $botsConnected['reply_markup']['inline_keyboard'][2][0]['callback_data'] ?? null);
-        $this->assertArrayNotHasKey(3, $botsConnected['reply_markup']['inline_keyboard']);
+        $this->assertSame("p{$projectId}|cb_menu", $botsConnected['reply_markup']['inline_keyboard'][1][0]['callback_data'] ?? null);
+        $this->assertArrayNotHasKey(2, $botsConnected['reply_markup']['inline_keyboard']);
 
         // Disconnecting ONLY the bot keeps the project and its courses active, allowing another bot to connect.
         $push($this->telegramCallback(401, "p{$projectId}|disconnect_bot", 28));
@@ -1570,8 +1588,9 @@ final class GoodmanTest extends TestCase
         $push($this->message(401, '998:second_bot_secret_token', 31));
         $this->assertDatabaseHas('goodman_projects', ['id' => $projectId, 'name' => 'Школа UX/UI', 'bot_id' => 998, 'username' => 'second_project_bot', 'enabled' => 1]);
 
-        // Disconnecting the entire project disables it and frees the bot.
+        // Deleting the entire project disables it and frees the bot.
         $push($this->telegramCallback(401, "p{$projectId}|disconnect", 32));
+        $this->assertSame("p{$projectId}|project_settings", $lastFor(401)['reply_markup']['inline_keyboard'][1][0]['callback_data'] ?? null);
         $push($this->telegramCallback(401, "p{$projectId}|disconnect_confirm", 33));
         $this->assertDatabaseHas('goodman_projects', ['id' => $projectId, 'bot_id' => null, 'enabled' => 0]);
 
@@ -1579,6 +1598,7 @@ final class GoodmanTest extends TestCase
             foreach ([
                 'project_name_prompt', 'project_name_invalid', 'project_created', 'project_rename_prompt', 'project_renamed',
                 'btn_connect_bot', 'btn_change_bot', 'btn_disconnect_bot', 'btn_rename_project', 'btn_to_bot_settings',
+                'btn_project_settings', 'project_settings_screen',
                 'project_header_bot', 'project_header_no_bot', 'connect_bot_busy', 'disconnect_bot_confirm_text',
                 'disconnect_bot_done', 'disconnect_project_confirm_text', 'disconnect_project_done',
                 'bot_required_for_action', 'bot_required_for_media', 'cb_bots_project_connected', 'cb_bots_project_empty',
